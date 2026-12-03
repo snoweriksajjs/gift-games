@@ -31,6 +31,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; }
+html { touch-action: manipulation; }   /* щипок увеличивает страницу, быстрый двойной тап по кнопкам нет */
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 16px; line-height: 1.3; color: var(--text); background: var(--bg);
@@ -1039,11 +1040,14 @@ button.pn-line b { color: var(--link); }
 .logo { display: flex; align-items: center; gap: 7%; margin: 0; }
 .logo-mark { height: 100%; width: auto; flex: none; }
 .logo-word { display: block; height: 66%; aspect-ratio: 920 / 125; background: var(--text); -webkit-mask: url("img/logo-word.png?v=51") center / contain no-repeat; mask: url("img/logo-word.png?v=51") center / contain no-repeat; }
-.bar-logo { height: 24px; gap: 7px; flex: none; }
+.bar-logo { height: 24px; gap: 7px; min-width: 0; }
+.bar-logo .logo-word { min-width: 0; }
 .splash-logo { position: absolute; left: 50%; bottom: calc(28px + var(--safe-b)); height: 20px; gap: 6px; transform: translateX(-50%); opacity: .9; animation: logoIn .5s ease both .15s; }
 @keyframes logoIn { from { opacity: 0; } }
 @keyframes logoBob { 50% { transform: rotate(-6deg) translateY(-2px); } }
-.bar-right { display: flex; align-items: center; gap: 8px; }
+.bar-right { display: flex; align-items: center; gap: 8px; flex: none; max-width: calc(100% - 60px); }
+.bar-right .stars-pill { min-width: 0; }
+.bar-right .stars-pill b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .bar-me .ava { width: 36px; height: 36px; font-size: 15px; transition: transform .15s; }
 .bar-me:active .ava { transform: scale(.9); }
 
@@ -1552,3 +1556,57 @@ body.has-mbar .adm-head { padding-top: 10px; }
 .adm-nft .grow { display: grid; gap: 2px; min-width: 0; }
 .adm-nft i { font-style: normal; font-size: 12.5px; color: var(--hint); }
 .adm-nft em, .adm-view .pn-row em { font-style: normal; font-size: 13px; color: var(--hint); flex: none; }
+
+/* DuckChance profile collection */
+#pfView { margin: 0 -4px; }
+.profile-card { border-radius: 24px; background: var(--card); color: var(--text); font-family: inherit; }
+.profile-card .tgp-head { padding-bottom: 20px; background: linear-gradient(0deg,var(--card),transparent 90%),url("img/profile/pond.jpg") center top / cover; }
+.profile-card .tgp-top { position: relative; top: auto; right: auto; width: 100%; padding: 12px; align-items: center; }
+.tgp-top > strong { flex: 1; text-align: left; font-size: 15px; }
+.profile-card .tgp-ic { width: 38px; height: 38px; background: var(--fill); box-shadow: none; }
+.tgp-ic img { width: 26px; height: 26px; object-fit: contain; }
+.profile-card .profile-edit { width: auto; padding: 0 10px; display: flex; gap: 5px; font-size: 12px; }
+.profile-card .tgp-hero { height: 126px; }
+.profile-card .tgp-c { top: 62px; }
+.profile-card .tgp-c > .pr-ava > .ava { width: 80px; height: 80px; font-size: 30px; }
+.pr-frame.pr-ring-frame { width: 122%; height: 122%; transform: translate(-50%,-50%); filter: none; object-fit: contain; }
+.profile-card .tgp-spark { display: none; }
+.profile-card .tgp-name { font-size: 23px; gap: 6px; }
+.vcheck { object-fit: contain; flex-shrink: 0; }
+.profile-card .tgp-pill { color: var(--hint); box-shadow: none; }
+.profile-card .tgp-bal { height: 34px; padding: 0 12px; color: var(--text); background: var(--fill); box-shadow: none; }
+.profile-tools { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; padding: 4px 12px 12px; }
+.profile-tools button { display: grid; justify-items: center; gap: 7px; padding: 12px 3px; border-radius: 16px; background: var(--fill); font-size: 12px; }
+.profile-tools img { width: 32px; height: 32px; object-fit: contain; }
+.profile-card .tgp-row > span,.profile-card .tgp-line,.profile-card .tgp-empty { color: var(--hint); }
+.profile-card .tgp-line svg,.profile-card .tgp-handle svg { stroke: currentColor; }
+.profile-card .tgp-tabs { margin: 18px 12px 0; height: 44px; background: var(--fill); border-radius: 12px; }
+.profile-card .tgp-tabs button { color: var(--hint); font-family: inherit; }
+.profile-card .tgp-tabs button.on { color: var(--text); }
+.profile-card .tgp-tabs button.on::after { background: var(--link); left: 20%; right: 20%; }
+.profile-card .tgp-verified { background: var(--fill); color: var(--hint); margin: 12px; font-size: 11px; }
+.profile-preferences { margin-top: 20px; }
+.profile-preferences h2 { font-size: 17px; padding: 0 4px 12px; }
+.profile-preferences .row { min-height: 58px; }
+.pref-icon { width: 34px; height: 34px; display: grid; place-items: center; flex: none; }
+.pref-icon img { object-fit: contain; }
+.pref-sound-off { display: none; }
+label:has(#soundSw:not(:checked)) .pref-sound-on { display: none; }
+label:has(#soundSw:not(:checked)) .pref-sound-off { display: block; }
+.pe-switcher { display: flex; padding: 4px; background: var(--fill); border-radius: 14px; margin: 14px 0 0; }
+.pe-switcher button { flex: 1; height: 42px; border-radius: 10px; color: var(--hint); }
+.pe-switcher button[aria-pressed="true"] { background: var(--card); color: var(--text); }
+.pe-group[hidden] { display: none; }
+.pe h4.pe-h { display: flex; align-items: center; gap: 8px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.pe-h img { width: 26px; height: 26px; object-fit: contain; }
+.pe .pe-checks { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.pe .pe-check { min-height: 84px; border-radius: 14px; }
+.pe .pe-check .vcheck { width: 36px; height: 36px; }
+.pe-check.on,.pe-frame.on { border-color: var(--link); }
+.pe-colors { grid-template-columns: repeat(4,1fr); gap: 12px; }
+.pe-color { width: 40px; }
+.pe-sample { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; min-width: 0; }
+.pe-sample > span { font-size: 11px; color: var(--hint); }
+.pe-sample strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-sample i { display: flex; }
+.pe-prev { background: linear-gradient(0deg,var(--card),transparent),url("img/profile/pond.jpg") center / cover; color: var(--text); }

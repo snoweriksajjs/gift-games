@@ -1006,7 +1006,16 @@
     if (tab === "pageUp" && id !== "pageUp") pauseMode();
     tab = id;
     if (id === "pageUp") resumeMode();
-    all(".tab").forEach((x) => { const on = x.dataset.tab === id; x.classList.toggle("on", on); if (on) playDuck($(".duck", x), false); });
+    all(".tab").forEach((button) => {
+      const current = button.dataset.tab === id;
+      button.classList.toggle("on", current);
+      if (current) {
+        button.setAttribute("aria-current", "page");
+        playDuck($(".duck", button), false);
+      } else {
+        button.removeAttribute("aria-current");
+      }
+    });
     all(".page").forEach((p) => { const on = p.id === id; p.hidden = !on; p.classList.toggle("on", on); });
     ctaBar.hidden = id !== "pageUp";
     if (id === "pageTasks") renderTasks();
@@ -1051,7 +1060,15 @@
   function showMode(name) {
     if (App.mode && App.mode.leave) App.mode.leave();
     App.mode = modes[name]; App.modeName = name;
-    all("#modes [data-mode]").forEach((b) => { const on = b.dataset.mode === name; b.classList.toggle("on", on); if (on) { playDuck($(".duck", b), false); b.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); } });
+    all("#modes [data-mode]").forEach((button) => {
+      const selected = button.dataset.mode === name;
+      button.classList.toggle("on", selected);
+      button.setAttribute("aria-pressed", String(selected));
+      if (selected) {
+        playDuck($(".duck", button), false);
+        button.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      }
+    });
     all(".mode").forEach((m) => (m.hidden = m.id !== "mode-" + name));
     state.lastMode = name; save();
     showHint(name); markEgg();

@@ -14,6 +14,9 @@
     heart: "M6.979 3.074a6 6 0 0 1 4.988 1.425l.037 .033l.034 -.03a6 6 0 0 1 4.733 -1.44l.246 .036a6 6 0 0 1 3.364 10.008l-.18 .185l-.048 .041l-7.45 7.379a1 1 0 0 1 -1.313 .082l-.094 -.082l-7.493 -7.422a6 6 0 0 1 3.176 -10.215z",
   };
   const CHECKS = {
+    duck: { name: "Утёнок", image: "img/profile/badge-duck.png" },
+    comet: { name: "Комета", image: "img/profile/badge-comet.png" },
+    lotus: { name: "Лотос", image: "img/profile/badge-lotus.png" },
     classic: { name: "Классика", shape: "rosette", c1: "#5ab8ff", c2: "#1d6ff0", tick: "#fff" },
     mint: { name: "Мята", shape: "circle", c1: "#62efb8", c2: "#11a76c", tick: "#fff" },
     violet: { name: "Аметист", shape: "hex", c1: "#c6a4ff", c2: "#6f3ff2", tick: "#fff" },
@@ -25,7 +28,9 @@
   };
   let gid = 0;
   A.check = (style, cls = "") => {
-    const c = CHECKS[style] || CHECKS.classic, id = "ck" + ++gid;
+    const c = CHECKS[style] || CHECKS.classic;
+    if (c.image) return `<img class="vcheck ${cls}" src="${c.image}" alt="Значок DuckChance · ${c.name}">`;
+    const id = "ck" + ++gid;
     const tick = c.shape === "heart" ? "M8.6 11.2l2.4 2.4l4.4-4.4" : "M8.5 12.2l2.4 2.4l4.6-4.6";
     return `<svg class="vcheck ${cls}" viewBox="0 0 24 24" aria-label="Подтверждённый аккаунт"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.c1}"/><stop offset="1" stop-color="${c.c2}"/></linearGradient></defs>
       <path d="${T[c.shape]}" fill="url(#${id})"/><path d="${tick}" fill="none" stroke="${c.tick}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -49,9 +54,17 @@
       return `<span class="orb" style="left:${(Math.cos(a) * ORBIT_R).toFixed(1)}px;top:${(Math.sin(a) * ORBIT_R).toFixed(1)}px;animation-delay:${(i * 0.45).toFixed(2)}s"><img src="${A.byId[g].img}" alt=""></span>`;
     }).join("")}</span>`;
   };
-  const FRAMES = { wings: { name: "Золотые крылья", src: "img/frame-wings.png" } };
+  const FRAMES = {
+    ripple: { name: "Рябь", src: "img/profile/frame-ripple.png", ring: true },
+    dusk: { name: "Сумерки", src: "img/profile/frame-dusk.png", ring: true },
+    wings: { name: "Золотые крылья", src: "img/frame-wings.png" },
+  };
   A.FRAMES = FRAMES;
-  A.profileAva = (u, avaHtml) => `<button class="pr-ava ${A.storyRing(u)} ${u.frame && FRAMES[u.frame] ? "framed" : ""}" data-stories="${u.id}" aria-label="Истории">${u.frame && FRAMES[u.frame] ? `<img class="pr-frame" src="${FRAMES[u.frame].src}" alt="">` : ""}${avaHtml}${A.orbitHtml(u.orbit)}</button>`;
+  A.profileAva = (u, avaHtml) => {
+    const frame = FRAMES[u.frame];
+    return `<button class="pr-ava ${A.storyRing(u)} ${frame ? "framed" : ""}" data-stories="${u.id}" aria-label="Истории">
+      ${avaHtml}${frame ? `<img class="pr-frame ${frame.ring ? "pr-ring-frame" : ""}" src="${frame.src}" alt="">` : ""}${A.orbitHtml(u.orbit)}</button>`;
+  };
 
   // ---------- музыка: плеер внутри приложения (как в Telegram) ----------
   const audio = new Audio();
@@ -299,7 +312,7 @@
     return { look: A.bannerLook ? A.bannerLook() : {}, avaHtml: av ? av.outerHTML.replace(/\sdata-ava(="[^"]*")?/, "") : "" };
   };
   const chev = `<svg class="pe-chev" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></svg>`;
-  async function openEditor() {
+  async function openEditor(section) {
     if (!A.api || !A.apiReady || !A.apiReady()) return A.toast("Редактирование профиля работает внутри Telegram");
     let me, chans = [];
     try { me = await A.api("GET", `/api/user/${A.myId}`); chans = ((await A.api("GET", "/api/chats")).chats || []).filter((c) => c.kind === "channel" && c.role === "owner"); }
@@ -307,7 +320,7 @@
     if (!ed) {
       ed = document.createElement("section");
       ed.className = "sheet tall"; ed.id = "profSheet"; ed.hidden = true;
-      ed.setAttribute("role", "dialog"); ed.setAttribute("aria-label", "Профиль");
+      ed.setAttribute("role", "dialog"); ed.setAttribute("aria-modal", "true"); ed.setAttribute("aria-label", "Изменить профиль");
       ed.innerHTML = `<div class="grab"></div><header class="sheet-head"><h3>Изменить профиль</h3><button class="sheet-x" data-close>Готово</button></header><div class="sheet-body pe" id="peBody"></div>`;
       document.body.appendChild(ed);
       if (A.bindSheet) A.bindSheet(ed);
@@ -315,6 +328,8 @@
     const st = A.state();
     const gifts = [...new Set(st.inv.map((it) => it.id))].filter((g) => A.byId[g]).sort((a, b) => A.byId[b].price - A.byId[a].price).slice(0, 60);
     let orbit = [...(me.orbit || [])];
+    let editorTab = "style";
+    let sampleCheck = "duck";
     const tracks = me.tg_music || [];
     const paint = () => {
       const NC = A.NAME_COLORS || {}, own = ownLook(), l = own.look || {};
@@ -327,28 +342,40 @@
           <div class="tgp-name"><span class="tgp-nm ${me.name_color ? "glow" : ""}" style="${nameStyle(me.name_color)}">${esc(me.name)}</span>${A.verMark(me)}</div>
         </div>
 
-        <div class="pe-h">Цвет ника</div>
+        <nav class="pe-switcher" aria-label="Раздел редактора">
+          <button data-editor-tab="style" aria-pressed="${editorTab === "style"}">Оформление</button>
+          <button data-editor-tab="about" aria-pressed="${editorTab === "about"}">О себе</button>
+        </nav>
+        <div class="pe-group" ${editorTab !== "style" ? "hidden" : ""}>
+        <h4 class="pe-h" id="peColor"><img src="img/profile/action-color.png" alt="">Цвет ника</h4>
         <div class="pe-card pe-pad">
           <div class="pe-colors">
-            <button class="pe-color none ${!me.name_color ? "on" : ""}" data-nc="" aria-label="Без цвета">Aa</button>
-            ${Object.entries(NC).map(([k, v]) => { const lock = v.startsWith("linear") && !me.verified; return `<button class="pe-color ${me.name_color === k ? "on" : ""} ${lock ? "lock" : ""}" data-nc="${k}" style="--sw:${v}" aria-label="${k}">${lock ? A.ICON.lock : ""}</button>`; }).join("")}
+            <button class="pe-color none ${!me.name_color ? "on" : ""}" data-nc="" aria-label="Без цвета" aria-pressed="${!me.name_color}">Aa</button>
+            ${Object.entries(NC).map(([k, v]) => {
+              const lock = v.startsWith("linear") && !me.verified;
+              return `<button class="pe-color ${me.name_color === k ? "on" : ""} ${lock ? "lock" : ""}" data-nc="${k}" style="--sw:${v}" aria-label="${COLOR_LABELS[k]}${lock ? " · нужна галочка" : ""}" aria-pressed="${me.name_color === k}">${lock ? A.ICON.lock : ""}</button>`;
+            }).join("")}
           </div>
         </div>
         <p class="pe-foot">Градиенты открываются вместе с галочкой.</p>
 
-        <div class="pe-h">Галочка</div>
+        <h4 class="pe-h" id="peCheck"><img src="img/profile/action-check.png" alt="">Галочка</h4>
         <div class="pe-card pe-pad">
-          ${me.verified ? `<div class="pe-checks">${Object.entries(CHECKS).map(([k, c]) => `<button class="pe-check ${me.check === k ? "on" : ""}" data-check="${k}">${A.check(k)}<span>${c.name}</span></button>`).join("")}</div>`
-            : `<div class="pe-buy">${A.check("classic")}<div><b>Галочка рядом с именем</b><span>и надпись «Аккаунт верифицирован организацией DuckChance»</span></div></div>
-               <button class="pe-btn" data-buy-check>Купить за ${STAR}100</button>`}
+          ${!me.verified ? `<div class="pe-sample"><span>Примерка</span><strong>${esc(me.name)}</strong><i id="sampleCheck">${A.check(sampleCheck)}</i></div>` : ""}
+          <div class="pe-checks">${Object.entries(CHECKS).map(([k,c]) => {
+            const on = (me.verified ? me.check : sampleCheck) === k;
+            return `<button class="pe-check ${on ? "on" : ""}" data-check="${k}" aria-label="${c.name}" aria-pressed="${on}">${A.check(k)}<span>${c.name}</span></button>`;
+          }).join("")}</div>
+          ${!me.verified ? `<button class="pe-btn" data-buy-check>Открыть галочки за ${STAR}100</button>` : ""}
         </div>
 
-        <div class="pe-h">Рамка аватарки</div>
+        <h4 class="pe-h" id="peFrame"><img src="img/profile/frame-ripple.png" alt="">Рамка аватара</h4>
         <div class="pe-card pe-pad"><div class="pe-frames">
-          <button class="pe-frame ${!me.frame ? "on" : ""}" data-frame=""><span class="pe-noframe"></span><span>Без рамки</span></button>
-          ${Object.entries(FRAMES).map(([k, f]) => `<button class="pe-frame ${me.frame === k ? "on" : ""}" data-frame="${k}"><img src="${f.src}" alt=""><span>${f.name}</span></button>`).join("")}
+          <button class="pe-frame ${!me.frame ? "on" : ""}" data-frame="" aria-pressed="${!me.frame}"><span class="pe-noframe"></span><span>Без рамки</span></button>
+          ${Object.entries(FRAMES).map(([k, f]) => `<button class="pe-frame ${me.frame === k ? "on" : ""}" data-frame="${k}" aria-pressed="${me.frame === k}"><img src="${f.src}" alt=""><span>${f.name}</span></button>`).join("")}
         </div></div>
-
+        </div>
+        <div class="pe-group" ${editorTab !== "about" ? "hidden" : ""}>
         <div class="pe-h">Описание</div>
         <div class="pe-card"><textarea id="peBio" maxlength="140" rows="2" placeholder="Пара слов о себе">${esc(me.bio || "")}</textarea><span class="pe-count" id="peBioN">${(me.bio || "").length}/140</span></div>
         <p class="pe-foot">Сохраняется само, когда вы перестаёте печатать.</p>
@@ -390,7 +417,7 @@
         <div class="pe-card">
           <button class="pe-row" data-look-open><svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><path d="M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg><span>Цвет и узор фона профиля</span>${chev}</button>
           <button class="pe-row" data-story-add><svg viewBox="0 0 24 24"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12h6"/><path d="M12 9v6"/></svg><span>Добавить историю</span>${chev}</button>
-        </div>`;
+        </div></div>`;
       const bio = $("#peBio");
       bio.oninput = () => {
         $("#peBioN").textContent = `${bio.value.length}/140`;
@@ -403,6 +430,25 @@
     const save = async (body) => { try { const r = await A.api("POST", "/api/profile", body); me = r.me; paint(); if (A.refreshMe) A.refreshMe(); return true; } catch (e) { A.toast(e && e.message === "not verified" ? "Сначала купите галочку" : "Не получилось сохранить"); return false; } };
     $("#peBody").onclick = async (e) => {
       const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.editorTab) {
+        editorTab = b.dataset.editorTab;
+        const groups = ed.querySelectorAll(".pe-group");
+        groups[0].hidden = editorTab !== "style";
+        groups[1].hidden = editorTab !== "about";
+        ed.querySelectorAll("[data-editor-tab]").forEach((tab) =>
+          tab.setAttribute("aria-pressed", String(tab.dataset.editorTab === editorTab)));
+        return;
+      }
+      if (b.dataset.check && !me.verified) {
+        sampleCheck = b.dataset.check;
+        $("#sampleCheck").innerHTML = A.check(sampleCheck);
+        ed.querySelectorAll("[data-check]").forEach((item) => {
+          const picked = item === b;
+          item.classList.toggle("on", picked);
+          item.setAttribute("aria-pressed", String(picked));
+        });
+        return;
+      }
       if (b.hasAttribute("data-look-open")) { A.closeSheet(); return setTimeout(() => { const be = document.querySelector("#bannerEdit"); if (be) be.click(); }, 320); }
       if (b.dataset.check) return save({ check: b.dataset.check });
       if (b.dataset.frame != null) return save({ frame: b.dataset.frame || null });
@@ -471,6 +517,9 @@
     };
     paint();
     if (ed.hidden) { $("#peBody").scrollTop = 0; A.openSheet(ed); }
+    if (["peColor", "peCheck", "peFrame"].includes(section)) {
+      requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({block: "start"}));
+    }
   }
   A.openProfileEditor = openEditor;
 
@@ -481,6 +530,8 @@
     night: "linear-gradient(90deg,#3b9cff,#a974ff)", gold: "linear-gradient(90deg,#ffe27a,#f09a12)", aqua: "linear-gradient(90deg,#2ec4e6,#3b9cff)",
     fire: "linear-gradient(90deg,#ffcf3a,#ff3d3d)", candy: "linear-gradient(90deg,#ff6fb5,#2ec4e6)",
   };
+  const COLOR_LABELS = { red: "Красный", orange: "Апельсин", violet: "Фиалка", green: "Зелёный", cyan: "Бирюза", blue: "Синий", pink: "Розовый",
+    sunset: "Закат", berry: "Ягоды", sea: "Море", night: "Ночь", gold: "Золото", aqua: "Аква", fire: "Пламя", candy: "Карамель" };
   A.NAME_COLORS = NAME_COLORS;
   const nameStyle = (c) => {
     const v = NAME_COLORS[c]; if (!v) return "";
@@ -528,10 +579,12 @@
       A.musicOf[u.id] = { list, start: Math.max(0, list.findIndex((t) => t.url === u.music.url)), owner: u.name };
     }
     const ch = u.channel;
-    return `<div class="tgp" style="${style}">
+    return `<div class="tgp profile-card" style="${style}">
       <div class="tgp-head">
         <div class="tgp-top">
-          ${opts.own ? `<button class="tgp-ic" data-pv="edit" aria-label="Изменить профиль">${ICON.pen}</button>` : ""}
+          <strong>${opts.own ? "Мой профиль" : "Профиль"}</strong>
+          ${opts.own ? `<button class="tgp-ic profile-edit" data-pv="edit"><img src="img/profile/action-edit.png" alt="">Изменить</button>
+            <button class="tgp-ic" data-pv="preferences" aria-label="Настройки профиля"><img src="img/profile/action-settings.png" alt=""></button>` : ""}
           ${opts.own || opts.close ? `<button class="tgp-ic" data-pv="close" aria-label="Закрыть">${ICON.x}</button>` : ""}
         </div>
         <div class="tgp-hero"><div class="tgp-c">
@@ -545,6 +598,11 @@
       </div>
       ${u.music ? `<button class="tgp-music" data-play="${u.id}" data-play-url="${esc(u.music.url)}">${ICON.note}<span>${esc([u.music.performer, u.music.title].filter(Boolean).join(" - "))}</span><b class="pm-eq"><i></i><i></i><i></i></b>${ICON.chev}</button>` : ""}
       <div class="tgp-body">
+        ${opts.own ? `<nav class="profile-tools" aria-label="Оформление профиля">
+          <button data-editor-section="peColor"><img src="img/profile/action-color.png" alt=""><span>Цвет ника</span></button>
+          <button data-editor-section="peCheck"><img src="${CHECKS[u.check]?.image || "img/profile/action-check.png"}" alt=""><span>Галочка</span></button>
+          <button data-editor-section="peFrame"><img src="${FRAMES[u.frame]?.src || FRAMES.ripple.src}" alt=""><span>Рамка</span></button>
+        </nav>` : ""}
         ${opts.acts || ""}
         ${ch ? `<button class="tgp-chan" data-chan="${ch.id}">
           <span class="ava tint" style="--h:${(ch.id * 47) % 360};${ch.photo ? `background-image:url('${esc(ch.photo)}')` : ""}">${ch.photo ? "" : esc(ch.title.charAt(0))}</span>
@@ -564,6 +622,8 @@
   // общие действия профиля (вкладки, кнопки сверху, подарки)
   A.bindProfileView = (root, u, opts, repaint) => {
     root.onclick = (e) => {
+      const shortcut = e.target.closest("[data-editor-section]");
+      if (shortcut && opts.own) return openEditor(shortcut.dataset.editorSection);
       const t = e.target.closest("[data-pvtab]");
       if (t) { opts.tab = t.dataset.pvtab; repaint(); if (opts.tab === "stories") A.storiesGrid(u.id, root.querySelector(".pr-st-box")); return; }
       const g = e.target.closest(".tgp-gift[data-g]"); if (g && A.openGift) return A.openGift(A.byId[g.dataset.g], null);
@@ -572,6 +632,12 @@
       const b = e.target.closest("[data-pv]"); if (!b) return;
       const a = b.dataset.pv;
       if (a === "edit") return openEditor();
+      if (a === "preferences" && opts.own) {
+        const heading = document.getElementById("prefHeading");
+        heading.focus({preventScroll: true});
+        heading.scrollIntoView({block: "start"});
+        return;
+      }
       if (a === "fair") return document.querySelector("#fairBtn") && document.querySelector("#fairBtn").click();
       if (a === "balance" && opts.own) return document.querySelector("[data-deposit]") && document.querySelector("[data-deposit]").click();
       if (a === "close") { if (opts.onClose) return opts.onClose(); const up = document.querySelector('[data-tab="pageUp"]'); if (up) up.click(); }

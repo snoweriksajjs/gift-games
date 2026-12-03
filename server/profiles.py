@@ -12,11 +12,11 @@ import hashlib, json, os, re, threading, time, urllib.request
 G = {}
 TAG = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{0,31}$")
 MAX_TAGS, TAG_PRICE, CHECK_PRICE = 10, 50, 100
-CHECKS = ["classic", "mint", "violet", "gold", "rose", "fire", "ice", "dark"]   # дизайны галочки
+CHECKS = ["classic", "mint", "violet", "gold", "rose", "fire", "ice", "dark", "duck", "comet", "lotus"]
 # цвет ника: однотонные для всех, градиенты для аккаунтов с галочкой
 NAME_SOLID = ["red", "orange", "violet", "green", "cyan", "blue", "pink"]
 NAME_GRAD = ["sunset", "berry", "sea", "night", "gold", "aqua", "fire", "candy"]
-FRAMES = ["wings"]                     # рамки вокруг аватарки
+FRAMES = ["wings", "ripple", "dusk"]
 STORY_TTL = 86400
 
 
