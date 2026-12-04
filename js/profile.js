@@ -347,7 +347,7 @@
           <button data-editor-tab="about" aria-pressed="${editorTab === "about"}">О себе</button>
         </nav>
         <div class="pe-group" ${editorTab !== "style" ? "hidden" : ""}>
-        <h4 class="pe-h" id="peColor"><img src="img/profile/action-color.png" alt="">Цвет ника</h4>
+        <h4 class="pe-h" id="peColor"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-color"/></svg>Цвет ника</h4>
         <div class="pe-card pe-pad">
           <div class="pe-colors">
             <button class="pe-color none ${!me.name_color ? "on" : ""}" data-nc="" aria-label="Без цвета" aria-pressed="${!me.name_color}">Aa</button>
@@ -359,7 +359,7 @@
         </div>
         <p class="pe-foot">Градиенты открываются вместе с галочкой.</p>
 
-        <h4 class="pe-h" id="peCheck"><img src="img/profile/action-check.png" alt="">Галочка</h4>
+        <h4 class="pe-h" id="peCheck"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-check"/></svg>Галочка</h4>
         <div class="pe-card pe-pad">
           ${!me.verified ? `<div class="pe-sample"><span>Примерка</span><strong>${esc(me.name)}</strong><i id="sampleCheck">${A.check(sampleCheck)}</i></div>` : ""}
           <div class="pe-checks">${Object.entries(CHECKS).map(([k,c]) => {
@@ -369,7 +369,7 @@
           ${!me.verified ? `<button class="pe-btn" data-buy-check>Открыть галочки за ${STAR}100</button>` : ""}
         </div>
 
-        <h4 class="pe-h" id="peFrame"><img src="img/profile/frame-ripple.png" alt="">Рамка аватара</h4>
+        <h4 class="pe-h" id="peFrame"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-frame"/></svg>Рамка аватара</h4>
         <div class="pe-card pe-pad"><div class="pe-frames">
           <button class="pe-frame ${!me.frame ? "on" : ""}" data-frame="" aria-pressed="${!me.frame}"><span class="pe-noframe"></span><span>Без рамки</span></button>
           ${Object.entries(FRAMES).map(([k, f]) => `<button class="pe-frame ${me.frame === k ? "on" : ""}" data-frame="${k}" aria-pressed="${me.frame === k}"><img src="${f.src}" alt=""><span>${f.name}</span></button>`).join("")}
@@ -583,8 +583,8 @@
       <div class="tgp-head">
         <div class="tgp-top">
           <strong>${opts.own ? "Мой профиль" : "Профиль"}</strong>
-          ${opts.own ? `<button class="tgp-ic profile-edit" data-pv="edit"><img src="img/profile/action-edit.png" alt="">Изменить</button>
-            <button class="tgp-ic" data-pv="preferences" aria-label="Настройки профиля"><img src="img/profile/action-settings.png" alt=""></button>` : ""}
+          ${opts.own ? `<button class="tgp-ic profile-edit" data-pv="edit"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-edit"/></svg>Изменить</button>
+            <button class="tgp-ic" data-pv="preferences" aria-label="Настройки профиля"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-settings"/></svg></button>` : ""}
           ${opts.own || opts.close ? `<button class="tgp-ic" data-pv="close" aria-label="Закрыть">${ICON.x}</button>` : ""}
         </div>
         <div class="tgp-hero"><div class="tgp-c">
@@ -599,9 +599,9 @@
       ${u.music ? `<button class="tgp-music" data-play="${u.id}" data-play-url="${esc(u.music.url)}">${ICON.note}<span>${esc([u.music.performer, u.music.title].filter(Boolean).join(" - "))}</span><b class="pm-eq"><i></i><i></i><i></i></b>${ICON.chev}</button>` : ""}
       <div class="tgp-body">
         ${opts.own ? `<nav class="profile-tools" aria-label="Оформление профиля">
-          <button data-editor-section="peColor"><img src="img/profile/action-color.png" alt=""><span>Цвет ника</span></button>
-          <button data-editor-section="peCheck"><img src="${CHECKS[u.check]?.image || "img/profile/action-check.png"}" alt=""><span>Галочка</span></button>
-          <button data-editor-section="peFrame"><img src="${FRAMES[u.frame]?.src || FRAMES.ripple.src}" alt=""><span>Рамка</span></button>
+          <button data-editor-section="peColor"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-color"/></svg><span>Цвет ника</span></button>
+          <button data-editor-section="peCheck"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-check"/></svg><span>Галочка</span></button>
+          <button data-editor-section="peFrame"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-frame"/></svg><span>Рамка</span></button>
         </nav>` : ""}
         ${opts.acts || ""}
         ${ch ? `<button class="tgp-chan" data-chan="${ch.id}">

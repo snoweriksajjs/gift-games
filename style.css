@@ -1040,8 +1040,8 @@ button.pn-line b { color: var(--link); }
 .logo { display: flex; align-items: center; gap: 7%; margin: 0; }
 .logo-mark { height: 100%; width: auto; flex: none; }
 .logo-word { display: block; height: 66%; aspect-ratio: 920 / 125; background: var(--text); -webkit-mask: url("img/logo-word.png?v=51") center / contain no-repeat; mask: url("img/logo-word.png?v=51") center / contain no-repeat; }
-.bar-logo { height: 24px; gap: 7px; min-width: 0; }
-.bar-logo .logo-word { min-width: 0; }
+.bar-logo { height: clamp(32px, 9vw, 36px); gap: 7px; min-width: 0; }
+.bar-logo .logo-word { height: 60%; min-width: 0; }
 .splash-logo { position: absolute; left: 50%; bottom: calc(28px + var(--safe-b)); height: 20px; gap: 6px; transform: translateX(-50%); opacity: .9; animation: logoIn .5s ease both .15s; }
 @keyframes logoIn { from { opacity: 0; } }
 @keyframes logoBob { 50% { transform: rotate(-6deg) translateY(-2px); } }
@@ -1539,6 +1539,38 @@ body.has-mbar .adm-head { padding-top: 10px; }
 .wd-box:empty { display: none; }
 .wd-steps { list-style: none; counter-reset: wd; display: grid; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--card); }
 .wd-steps li { counter-increment: wd; display: grid; grid-template-columns: 24px 1fr; gap: 10px; font-size: 14px; line-height: 1.35; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .winter-snow {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 9999;
+  }
+  .winter-snow::before, .winter-snow::after {
+    content: "";
+    position: absolute;
+    inset: -240px -24px 0;
+    background-image:
+      radial-gradient(circle at 22px 87px, #bed9eb99 1px, transparent 2px),
+      radial-gradient(circle at 115px 195px, #d2e7f2aa 1.5px, transparent 2.5px);
+    background-size: 173px 240px;
+    animation: winter-fall 8s linear infinite;
+  }
+  .winter-snow::after {
+    background-position: 63px 48px;
+    opacity: .6;
+    animation-duration: 13s;
+    animation-delay: -5s;
+  }
+}
+@keyframes winter-fall {
+  50% { transform: translate(10px, 120px); }
+  to { transform: translateY(240px); }
+}
+
+svg.profile-icon { display: inline-block; width: 22px; height: 22px; flex: none; vertical-align: middle; }
 .wd-steps li::before { content: counter(wd); width: 24px; height: 24px; border-radius: 12px; background: var(--btn); color: var(--btn-text);
   display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 .wd-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
