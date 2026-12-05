@@ -1,10 +1,9 @@
-// Режим «Апгрейд»: ставка против одной цели, шанс равен доле ставки в цене цели.
 (() => {
   "use strict";
   const A = window.App, { $, all, STAR, fmt, fmtS, pct, xf } = A;
   const MAX_CHANCE = 0.8, MIN_CHANCE = 0.01;
   const targetSheet = $("#targetSheet"), shopGrid = $("#shopGrid"), shopSearch = $("#shopSearch"), shopSort = $("#shopSort"), priceSeg = $("#priceSeg");
-  let dial, target = null, gotId = null, activeMult = null, priceRange = "all", spinning = false;
+  let dial, target = null, gotId = null, activePreset = null, priceRange = "all", spinning = false;
 
   const chanceFor = (v, price) => Math.min(MAX_CHANCE, (v / price) * A.rtp("classic"));
   const chance = () => {
@@ -15,10 +14,9 @@
 
   let shopLimit = 120;
   function renderShop() {
-    if (A.sheet !== targetSheet) return;         // каталог рисуется, только когда открыт
+    if (A.sheet !== targetSheet) return;
     const q = shopSearch.value.trim().toLowerCase(), dir = shopSort.value === "asc" ? 1 : -1, v = A.stakeValue();
     const [lo, hi] = priceRange === "all" ? [0, Infinity] : priceRange.split("-").map((x) => (x === "" ? Infinity : Number(x)));
-    // каталог огромный (каждая модель с каждым фоном): ищем по нему и рисуем частями
     const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit });
     shopGrid.innerHTML = total
       ? shown.map((s) => A.tile(s, [target === s.id ? "sel" : "", v > 0 && s.price <= v ? "off" : ""].join(" "), `data-id="${s.id}"`)).join("")
@@ -33,7 +31,7 @@
     $("#outSlot").classList.toggle("got", !target && !!gotId);
     $("#outLabel").textContent = !target && gotId ? "Получен" : "Цель";
     $("#outSum").textContent = fmtS(out ? A.byId[out].price : 0);
-    all("#mults button").forEach((b) => b.classList.toggle("on", b.dataset.m === activeMult));
+    all("#mults button").forEach((b) => b.classList.toggle("on", b.textContent === activePreset));
     $("#multVal").textContent = t && v ? xf(t.price / v) : "—";
     $("#winVal").innerHTML = t && v && t.price > v ? `+${fmtS(t.price - v)} ${STAR}` : "—";
     if (!keepResult) {
@@ -53,7 +51,6 @@
     spinning = true; A.busy = true;
     $("#mode-classic .stake-slot").classList.add("loading");
     render(true);
-    // раунд разыгрывает сервер: он списывает ставку, решает исход и сразу зачисляет выигрыш
     let r;
     try { r = await A.money("/api/w/play/classic", body); }
     catch (e) {
@@ -76,7 +73,7 @@
     A.applyServer(r.state);
     A.logShow(entry);
     if (win) {
-      target = null; gotId = tgt.id; activeMult = null;
+      target = null; gotId = tgt.id; activePreset = null;
       A.showPrize({ gift: tgt, uid: r.uid, sub: xf(tgt.price / bet) });
     } else {
       A.showMiss("Не выпало", `−${fmt(bet)} ${STAR}`);
@@ -85,7 +82,7 @@
   }
 
   A.registerMode("classic", {
-    chanceFor, MAX_CHANCE,           // для проверки шансов
+    chanceFor, MAX_CHANCE,
     init() {
       dial = new A.Dial($("#dialClassic"));
       $("#outSlot").addEventListener("click", () => A.openSheet(targetSheet));
@@ -93,10 +90,9 @@
       shopGrid.addEventListener("click", (e) => {
         if (e.target.closest("[data-more]")) { shopLimit += 120; A.hap.soft(); return renderShop(); }
         const c = e.target.closest("[data-id]"); if (spinning || !c || A.pressed) return;
-        target = c.dataset.id; gotId = null; activeMult = null;
+        target = c.dataset.id; gotId = null; activePreset = null;
         A.hap.select(); A.closeSheet(); render();
       });
-      // поиск по полумиллиону подарков: ждём, пока игрок допечатает, а не ищем на каждую букву
       let searchT = null;
       shopSearch.addEventListener("input", () => { clearTimeout(searchT); searchT = setTimeout(() => { shopLimit = 120; renderShop(); }, 250); });
       shopSort.addEventListener("change", () => { shopLimit = 120; renderShop(); });
@@ -107,18 +103,21 @@
         renderShop();
       });
       $("#mults").addEventListener("click", (e) => {
-        const b = e.target.closest("[data-m]"); if (!b || spinning) return;
+        const b = e.target.closest("[data-m], [data-chance]"); if (!b || spinning) return;
         const v = A.stakeValue(); if (!v) return A.toast("Сначала выберите ставку");
-        const want = v * Number(b.dataset.m);
-        const best = A.Cat.near(want, v);           // ближайший по цене к ставке × множитель, но дороже ставки
+        const requestedChance = Number(b.dataset.chance) / 100;
+        const want = requestedChance ? v * A.rtp("classic") / requestedChance : v * Number(b.dataset.m);
+        const best = A.Cat.near(want, v);
         if (!best) return A.toast("Нет подарка дороже ставки");
         const real = best.price / v, m = Number(b.dataset.m);
-        // кнопка обещает множитель: если ближайший подарок сильно от него отличается, не подставляем молча другой
-        if (Math.abs(real / m - 1) > 0.15) return A.toast(`Подарка около ×${String(m).replace(".", ",")} нет: ближайший даёт ${xf(real)}. Выберите цель вручную`);
-        target = best.id; gotId = null; activeMult = b.dataset.m;
+        if (chanceFor(v, best.price) < MIN_CHANCE) return A.toast("Нет подходящей цели с шансом от 1%");
+        if (!requestedChance && Math.abs(real / m - 1) > 0.15) return A.toast(`Подарка около ×${String(m).replace(".", ",")} нет: ближайший даёт ${xf(real)}. Выберите цель вручную`);
+        target = best.id; gotId = null; activePreset = b.textContent;
+        if (requestedChance && Math.abs(chanceFor(v, best.price) - requestedChance) >= 0.005) {
+          A.toast(`Подобрана цель с шансом ${pct(chanceFor(v, best.price))}`);
+        }
         A.hap.select(); render();
       });
-      // скорость общая для всех режимов: обычно → быстро → мгновенно (без прокрутки, сразу итог)
       const NAMES = ["Обычно", "Быстро", "Мгновенно"];
       const sync = () => {
         const f = Number(A.state().fast) || 0;
@@ -136,7 +135,7 @@
       if (spinning) return;
       if (target && A.byId[target].price <= A.stakeValue()) target = null;
       if (A.stakeValue() > 0) gotId = null;
-      activeMult = null;
+      activePreset = null;
       render(); renderShop();
     },
   });
