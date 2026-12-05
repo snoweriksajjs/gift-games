@@ -324,7 +324,7 @@ def chat_out(c, uid, full=False):
            "photo": c["photo"] or "", "look": jload(c["look"]), "handle": c["handle"] or "",
            "role": me["role"] if me else None, "my_title": me["title"] if me else "",
            "private": bool(c["private"]), "muted": bool(me and me.get("muted")),
-           "verified": bool(c["verified"]), "check": (c["check_style"] or "classic") if c["verified"] else None,
+           "verified": bool(c["verified"]), "check": profiles.check_of(c["check_style"]) if c["verified"] else None,
            "members": q1("SELECT COUNT(*) n FROM members WHERE chat=?", c["id"])["n"],
            "last": msg_out(last, {}) if last else None,
            "unread": q1("SELECT COUNT(*) n FROM messages WHERE chat=? AND id>? AND user<>?", c["id"], me["read_id"], uid)["n"] if me else 0}

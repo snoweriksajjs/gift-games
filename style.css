@@ -1628,7 +1628,7 @@ svg.profile-icon { display: inline-block; width: 22px; height: 22px; flex: none;
 /* DuckChance profile collection */
 #pfView { margin: 0 -4px; }
 .profile-card { border-radius: 24px; background: var(--card); color: var(--text); font-family: inherit; }
-.profile-card .tgp-head { padding-bottom: 20px; background: linear-gradient(0deg,var(--card),transparent 90%),url("img/profile/pond.jpg") center top / cover; }
+.profile-card .tgp-head { padding-bottom: 20px; }
 .profile-card .tgp-top { position: relative; top: auto; right: auto; width: 100%; padding: 12px; align-items: center; }
 .tgp-top > strong { flex: 1; text-align: left; font-size: 15px; }
 .profile-card .tgp-ic { width: 38px; height: 38px; background: var(--fill); box-shadow: none; }
@@ -1677,4 +1677,4 @@ label:has(#soundSw:not(:checked)) .pref-sound-off { display: block; }
 .pe-sample > span { font-size: 11px; color: var(--hint); }
 .pe-sample strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pe-sample i { display: flex; }
-.pe-prev { background: linear-gradient(0deg,var(--card),transparent),url("img/profile/pond.jpg") center / cover; color: var(--text); }
+.pe-prev { color: var(--text); }

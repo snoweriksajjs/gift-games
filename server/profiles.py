@@ -12,7 +12,12 @@ import hashlib, json, os, re, threading, time, urllib.request
 G = {}
 TAG = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{0,31}$")
 MAX_TAGS, TAG_PRICE, CHECK_PRICE = 10, 50, 100
-CHECKS = ["classic", "mint", "violet", "gold", "rose", "fire", "ice", "dark", "duck", "comet", "lotus"]
+CHECKS = ["classic", "gold", "fire", "red", "pink", "violet", "green", "teal", "sky", "orange", "lime", "black", "silver"]
+
+
+def check_of(style):
+    """Стиль галочки; убранные (утёнок, комета, лотос, мята, лёд, ночь и другие) показываем классикой."""
+    return style if style in CHECKS else "classic"
 # цвет ника: однотонные для всех, градиенты для аккаунтов с галочкой
 NAME_SOLID = ["red", "orange", "violet", "green", "cyan", "blue", "pink"]
 NAME_GRAD = ["sunset", "berry", "sea", "night", "gold", "aqua", "fire", "candy"]
@@ -81,7 +86,7 @@ def extra(uid, full=False, viewer=None):
     nc = u.get("name_color")
     if nc in NAME_GRAD and not verified:
         nc = None
-    out = {"verified": verified, "check": (u.get("check_style") or "classic") if verified else None, "story": st["id"] if st else 0,
+    out = {"verified": verified, "check": check_of(u.get("check_style")) if verified else None, "story": st["id"] if st else 0,
            "name_color": nc, "frame": u.get("frame") if u.get("frame") in FRAMES else None}
     if st and viewer:
         out["story_seen"] = bool(q1("SELECT 1 x FROM story_views WHERE story=? AND user=?", st["id"], viewer))
@@ -99,7 +104,7 @@ def extra(uid, full=False, viewer=None):
     ch = q1("SELECT id, title, photo, handle, verified, check_style FROM chats WHERE id=? AND kind='channel' AND owner=?", u.get("channel") or 0, uid)
     if ch:
         ch["verified"] = bool(ch["verified"])
-        ch["check"] = (ch.pop("check_style") or "classic") if ch["verified"] else None
+        ch["check"] = check_of(ch.pop("check_style")) if ch["verified"] else None
         ch["members"] = (q1("SELECT COUNT(*) n FROM members WHERE chat=?", ch["id"]) or {}).get("n", 0)
     out["channel"] = ch
     orbit = json.loads(u["orbit"]) if u.get("orbit") else []
