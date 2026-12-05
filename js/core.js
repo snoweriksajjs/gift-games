@@ -1354,7 +1354,10 @@
   function initAdmin() {
     const row = $("#adminBtn");
     row.hidden = !isAdmin;
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      row.addEventListener("click", () => { if (App.isAdmin === true && App.openAdmin) App.openAdmin(); });
+      return;
+    }
     const num = (id) => Math.floor(Number($(id).value) || 0);
     const info = () => {
       const dep = (state.deposits || []).reduce((a, d) => a + d.n, 0);
