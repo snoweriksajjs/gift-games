@@ -226,6 +226,15 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .seg::-webkit-scrollbar { display: none; }
 .seg button { flex: none; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--fill); font-size: 14px; }
 .seg button.on { background: var(--btn); color: var(--btn-text); }
+.xseg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 0 16px 12px; flex: none; }
+.xseg[hidden], .seg[hidden] { display: none; }
+.xseg button { height: 42px; border-radius: 10px; background: var(--fill); display: grid; place-content: center; gap: 1px; color: var(--link); font-variant-numeric: tabular-nums; }
+.xseg b { font-size: 14px; font-weight: 600; }
+.xseg i { font-style: normal; font-size: 10.5px; color: var(--hint); }
+.xseg button.on { background: var(--btn); color: var(--btn-text); }
+.xseg button.on i { color: var(--btn-text); opacity: .8; }
+.gift .xb { position: absolute; top: 6px; left: 6px; z-index: 1; height: 20px; padding: 0 7px; border-radius: 10px; background: rgba(0, 0, 0, .34); font-size: 12px; font-weight: 700; line-height: 20px; font-variant-numeric: tabular-nums; }
+.gift.sel .xb { display: none; }
 .stars-field { display: flex; align-items: center; gap: 6px; }
 .stars-field input { width: 110px; height: 34px; border-radius: 8px; border: 0; background: var(--fill); text-align: right; padding: 0 10px; outline: none; font-variant-numeric: tabular-nums; }
 .row.quick { gap: 8px; justify-content: flex-start; }

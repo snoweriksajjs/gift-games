@@ -295,9 +295,9 @@
   const pic = (s, eager, full) => full
     ? `<img src="${s.img}" alt="" ${eager ? "" : 'loading="lazy"'} decoding="async" draggable="false" onerror="giftImgFallback(this)">`
     : `<img src="${thumbOf(s)}" data-full="${s.img}" width="128" height="128" alt="" ${eager ? "" : 'loading="lazy"'} decoding="async" draggable="false" onerror="giftThumbFallback(this)">`;
-  function tile(s, cls = "", attrs = "") {
-    return `<div class="gift ${cls}" style="${bg(s)}" ${attrs} tabindex="0" role="button" aria-label="${s.gift}, ${s.model}, ${fmt(s.price)} звёзд">
-      <i class="pat"></i><span class="rib">${String(s.rare).replace(".", ",")}%</span>${pic(s)}
+  function tile(s, cls = "", attrs = "", o = {}) {
+    return `<div class="gift ${cls}" style="${bg(s)}" ${attrs} tabindex="0" role="button" aria-label="${s.gift}, ${s.model}, ${fmt(s.price)} звёзд${o.label || ""}">
+      <i class="pat"></i><span class="rib">${o.rib || String(s.rare).replace(".", ",") + "%"}</span>${o.badge ? `<span class="xb">${o.badge}</span>` : ""}${pic(s)}
       <span class="nm">${s.gift}</span><span class="md">${s.model}</span>
       <span class="pr">${STAR}${fmtS(s.price)}</span></div>`;
   }

@@ -77,8 +77,10 @@ window.GIFT_DATA = {"cols":[["Santa Hat",653,[["80s TV",15],["All-Star",5],["Aur
     return null;
   }
   // поиск: цена от lo до hi, слова ищутся в названии, модели и фоне
-  function search({ q = "", lo = 0, hi = Infinity, dir = 1, limit = 120 } = {}) {
+  function search({ q = "", lo = 0, hi = Infinity, dir = 1, limit = 120, uniq = false } = {}) {
     const K = sorted(), words = q.toLowerCase().split(/\s+/).filter(Boolean), out = [];
+    // uniq: один подарок одной модели и цены вместо дюжины одинаковых карточек разных фонов
+    const seen = uniq ? new Set() : null;
     let total = 0;
     const colOk = words.map((w) => cols.map((c) => c[0].toLowerCase().includes(w)));
     const modOk = words.map((w) => cols.map((c) => c[2].map((m) => m[0].toLowerCase().includes(w))));
@@ -91,7 +93,11 @@ window.GIFT_DATA = {"cols":[["Santa Hat",653,[["80s TV",15],["All-Star",5],["Aur
         const id = idOf(keyIdx(K[i])), [ci, mi, li] = parse(id), gi = cols[ci][3][li][0];
         if (!words.every((w, j) => colOk[j][ci] || modOk[j][ci][mi] || bdOk[j][gi])) continue;
         total++; if (out.length < limit) out.push(get(id));
-      } else { total++; if (out.length < limit) out.push(get(idOf(keyIdx(K[i])))); }
+      } else {
+        const id = idOf(keyIdx(K[i]));
+        if (seen) { const k = id.slice(0, id.lastIndexOf(".")) + ":" + p; if (seen.has(k)) continue; seen.add(k); }
+        total++; if (out.length < limit) out.push(get(id));
+      }
     }
     return { items: out, total };
   }

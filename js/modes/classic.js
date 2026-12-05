@@ -2,8 +2,11 @@
   "use strict";
   const A = window.App, { $, all, STAR, fmt, fmtS, pct, xf } = A;
   const MAX_CHANCE = 0.8, MIN_CHANCE = 0.01;
-  const targetSheet = $("#targetSheet"), shopGrid = $("#shopGrid"), shopSearch = $("#shopSearch"), shopSort = $("#shopSort"), priceSeg = $("#priceSeg");
-  let dial, target = null, gotId = null, activePreset = null, priceRange = "all", spinning = false;
+  const targetSheet = $("#targetSheet"), shopGrid = $("#shopGrid"), shopSearch = $("#shopSearch"), shopSort = $("#shopSort"), priceSeg = $("#priceSeg"), xSeg = $("#xSeg");
+  let dial, target = null, gotId = null, activePreset = null, priceRange = "all", xRange = "all", spinning = false;
+  // Полосы иксов от ставки: цена цели = ставка × икс
+  const X_BANDS = { "1.5": [1, 1.75], 2: [1.75, 2.5], 3: [2.5, 4], 5: [4, 7.5], 10: [7.5, 15], 20: [15, Infinity] };
+  const shortPct = (c) => (c >= 0.1 ? Math.round(c * 100) : (Math.round(c * 1000) / 10)).toString().replace(".", ",") + "%";
 
   const chanceFor = (v, price) => Math.min(MAX_CHANCE, (v / price) * A.rtp("classic"));
   const chance = () => {
@@ -16,12 +19,30 @@
   function renderShop() {
     if (A.sheet !== targetSheet) return;
     const q = shopSearch.value.trim().toLowerCase(), dir = shopSort.value === "asc" ? 1 : -1, v = A.stakeValue();
-    const [lo, hi] = priceRange === "all" ? [0, Infinity] : priceRange.split("-").map((x) => (x === "" ? Infinity : Number(x)));
-    const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit });
+    xSeg.hidden = !(v > 0); priceSeg.hidden = v > 0;
+    let lo, hi;
+    if (v > 0) {
+      // Только цели, которые реально можно взять: дороже ставки и шанс от 1%
+      const maxP = Math.floor(v * A.rtp("classic") / MIN_CHANCE) + 1, [a, b] = X_BANDS[xRange] || [1, Infinity];
+      lo = Math.max(Math.floor(v) + 1, Math.ceil(v * a)); hi = Math.min(maxP, v * b);
+      all("button", xSeg).forEach((x) => {
+        const band = X_BANDS[x.dataset.x], i = $("i", x); if (!band || !i) return;
+        const c = chanceFor(v, v * Number(x.dataset.x));
+        i.textContent = (x.dataset.x === "20" ? "≤" : "") + shortPct(c);
+      });
+    } else {
+      [lo, hi] = priceRange === "all" ? [0, Infinity] : priceRange.split("-").map((x) => (x === "" ? Infinity : Number(x)));
+    }
+    const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit, uniq: true });
+    const opt = (s) => {
+      if (!(v > 0)) return {};
+      const c = chanceFor(v, s.price);
+      return { badge: xf(s.price / v), rib: shortPct(c), label: `, ${xf(s.price / v)}, шанс ${pct(c)}` };
+    };
     shopGrid.innerHTML = total
-      ? shown.map((s) => A.tile(s, [target === s.id ? "sel" : "", v > 0 && s.price <= v ? "off" : ""].join(" "), `data-id="${s.id}"`)).join("")
+      ? shown.map((s) => A.tile(s, target === s.id ? "sel" : "", `data-id="${s.id}"`, opt(s))).join("")
         + (total > shown.length ? `<button class="shop-more" data-more>Показать ещё · всего ${A.fmt(total)}</button>` : "")
-      : `<div class="empty">Ничего не нашлось</div>`;
+      : `<div class="empty">${v > 0 ? "Нет подарков с таким иксом. Попробуйте другой" : "Ничего не нашлось"}</div>`;
   }
 
   function render(keepResult) {
@@ -100,6 +121,13 @@
         const b = e.target.closest("[data-r]"); if (!b) return;
         priceRange = b.dataset.r; shopLimit = 120;
         all("button", priceSeg).forEach((x) => x.classList.toggle("on", x === b));
+        renderShop();
+      });
+      xSeg.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-x]"); if (!b) return;
+        xRange = b.dataset.x === xRange ? "all" : b.dataset.x; shopLimit = 120;
+        all("button", xSeg).forEach((x) => x.classList.toggle("on", x.dataset.x === xRange));
+        A.hap.select(); shopGrid.closest(".sheet-body").scrollTop = 0;
         renderShop();
       });
       $("#mults").addEventListener("click", (e) => {
