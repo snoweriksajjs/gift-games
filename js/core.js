@@ -281,8 +281,10 @@
       if (visible(el)) playDuck(el, true); else if (el._anim) el._anim.pause();
     });
   }
+  // Новый год: утки с пометкой data-ny меняются на праздничных до 14 января включительно, потом сами возвращаются
+  const NY = (() => { const d = new Date(), m = d.getMonth(); return m === 11 && d.getDate() >= 1 || m === 0 && d.getDate() <= 14; })();
   function initDucks(root = document) {
-    all(".duck[data-duck]", root).forEach((el) => setDuck(el, el.dataset.duck));
+    all(".duck[data-duck]", root).forEach((el) => setDuck(el, (NY && el.dataset.ny) || el.dataset.duck));
   }
 
   // ---------- разметка подарков ----------
@@ -1431,7 +1433,7 @@
       if (App.mode && App.mode.enter && !App.busy) App.mode.enter();
     }, Cat, byId, state: () => state, save, user, inTg,
     $, all, esc, safeUrl, STAR, fmt, fmtS, pct, xf, REDUCED, wait, tween,
-    hap, snd, duckData, makeCode, redeemCode, setDuck, playDuck, syncDucks, initDucks,
+    hap, snd, duckData, makeCode, redeemCode, setDuck, playDuck, syncDucks, initDucks, NY,
     bg, pic, tile, chip, starChip, bestGift, payout, grant, sellUids,
     Fair, sha256, hex, enc, nextRound, Dial, confetti, PARTY, toast,
     openSheet, closeSheet, get sheet() { return sheetEl; },

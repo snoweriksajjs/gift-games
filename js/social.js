@@ -200,7 +200,7 @@
     const list = $("#chList");
     list.hidden = !!$("#chSearch").value.trim();
     list.innerHTML = chats.length ? chats.map(chatRow).join("")
-      : `<div class="ch-empty"><span class="duck xl" data-duck="hi" data-loop></span><b>Пока нет чатов</b>Найдите игрока по имени или @нику или создайте свою группу или канал.</div>`;
+      : `<div class="ch-empty"><span class="duck xl" data-duck="hi" data-ny="snowy" data-loop></span><b>Пока нет чатов</b>Найдите игрока по имени или @нику или создайте свою группу или канал.</div>`;
     if (!chats.length) { A.initDucks(list); A.syncDucks(); }
     firstList = false;
   }

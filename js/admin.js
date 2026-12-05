@@ -21,18 +21,30 @@
   const giftPicker = (id) => `<input class="adm-gq" data-for="${id}" placeholder="Поиск подарка: Pepe, Black, Durov…"><select id="${id}">${giftOptions()}</select>`;
 
   let view = null, tab = "home", stackEl = null;
+  // утки-стикеры на вкладках, в заголовках и плитках цифр (как в самом приложении)
+  const TABS = [["home", "Обзор", "chart"], ["users", "Игроки", "user"], ["promos", "Промокоды", "star"], ["tasks", "Задания", "calendar"],
+    ["bc", "Рассылка", "phone"], ["nft", "NFT", "presents"], ["settings", "Настройки", "wizard"]];
+  const duck = (name, cls = "", loop) => `<span class="duck ${cls}" data-duck="${name}"${loop ? " data-loop" : ""}></span>`;
+  const H = (text, d) => `<h4 class="adm-h">${d ? duck(d, "sm") : ""}<span>${text}</span></h4>`;
+  const NY = !!A.NY;                                       // новогоднее оформление (core.js: декабрь и до 14 января)
 
   function build() {
     view = document.createElement("section");
     view.className = "adm-view";
     view.hidden = true;
-    view.innerHTML = `<header class="adm-head"><button class="adm-x" data-a="close"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8"/></svg>Назад</button><b>Админка</b><button class="adm-x" data-a="refresh">Обновить</button></header>
-      <nav class="adm-tabs">${[["home", "Обзор"], ["users", "Игроки"], ["promos", "Промокоды"], ["tasks", "Задания"], ["bc", "Рассылка"], ["nft", "NFT"], ["settings", "Настройки"]].map(([k, v]) => `<button data-tab="${k}">${v}</button>`).join("")}</nav>
+    view.innerHTML = `<header class="adm-head"><button class="adm-x" data-a="close"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8"/></svg>Назад</button><b class="adm-title">${duck(NY ? "santa" : "cool", "", true)}Админка</b><button class="adm-x" data-a="refresh">Обновить</button></header>
+      <nav class="adm-tabs">${TABS.map(([k, v, d]) => `<button data-tab="${k}">${duck(d)}<span>${v}</span></button>`).join("")}</nav>
       <div class="adm-body" id="admBody"></div>`;
     document.body.appendChild(view);
+    A.initDucks(view);
+    // новые утки в содержимом вкладки: поставить картинку и запустить те, что крутятся
+    let dt = null;
+    new MutationObserver(() => { clearTimeout(dt); dt = setTimeout(() => { A.initDucks(body()); A.syncDucks(); }, 30); }).observe(body(), { childList: true, subtree: true });
     view.addEventListener("click", (e) => {
       const t = e.target.closest("[data-tab]");
-      if (t) { tab = t.dataset.tab; hap.select(); return render(); }
+      if (t) { tab = t.dataset.tab; hap.select(); A.playDuck($(".duck", t), false); t.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" }); return render(); }
+      const kd = e.target.closest(".adm-kpi, .adm-hero, .adm-h");   // утка на плитке оживает по нажатию
+      if (kd && $(".duck", kd) && !$(".duck", kd).hasAttribute("data-loop")) A.playDuck($(".duck", kd), false);
       const a = e.target.closest("[data-a]");
       if (a && a.dataset.a === "close") return close();
       if (a && a.dataset.a === "refresh") { hap.soft(); return render(); }
@@ -46,6 +58,7 @@
     A.keepBack = true;
     try { A.tg && A.tg.BackButton.show(); } catch {}
     render();
+    setTimeout(() => A.syncDucks(), 350);
   }
   function close() {
     view.classList.remove("on");
@@ -66,20 +79,24 @@
     loading();
     let d, held = [];
     try { d = await api("GET", "/api/admin/stats"); held = (await api("GET", "/api/admin/held")).held || []; } catch (e) { return fail(e); }
-    const k = (v, l, accent) => `<div class="adm-kpi ${accent || ""}"><b>${v}</b><span>${l}</span></div>`;
-    const heldHtml = held.length ? `<h4 class="adm-h">Крупные выигрыши на проверке</h4><section class="list">${held.map((h) => `<div class="row adm-line">
+    const k = (v, l, accent, d) => `<div class="adm-kpi ${accent || ""}">${d ? duck(d) : ""}<b>${v}</b><span>${l}</span></div>`;
+    const hour = new Date().getHours();
+    const hello = NY ? "С наступающим Новым годом!" : hour < 6 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
+    const hero = `<div class="adm-hero${NY ? " ny" : ""}">${duck(NY ? "santa" : "hi", "xl", true)}<div><b>${hello}</b>
+        <span>Сейчас в игре ${fmt(d.online)} · за сутки ${fmt(d.active_day)} игроков и ${STAR}${fmt(d.paid_day)} пополнений</span></div></div>`;
+    const heldHtml = held.length ? `${H("Крупные выигрыши на проверке", "scream")}<section class="list">${held.map((h) => `<div class="row adm-line">
         <span class="grow"><b data-uid="${h.user}">${esc(h.player.name)}</b><span class="hint"> ${esc(h.note || "")} · ${ago(h.created)}</span></span>
         <b class="adm-bal">${STAR}${fmt(h.amount)}</b><button class="mini-btn" data-held="${h.id}" data-do="release">Выдать</button><button class="mini-btn" data-held="${h.id}" data-do="reject">Отклонить</button></div>`).join("")}</section>
       <p class="adm-note">Онлайн-ставки сервер пока не может сверить с балансом. Выдавайте, если игрок реально пополнял баланс или давно играет честно.</p>` : "";
-    body().innerHTML = `${heldHtml}<h4 class="adm-h">Игроки</h4><div class="adm-grid">
-        ${k(fmt(d.users), "всего")}${k(fmt(d.online), "онлайн", "ok")}${k(fmt(d.active_day), "за сутки")}${k(fmt(d.active_week), "за неделю")}
-        ${k(fmt(d.new_day), "новых за сутки", "ok")}${k(fmt(d.new_week), "новых за неделю")}${k(fmt(d.bot_users), "в боте")}${k(fmt(d.banned), "в бане", "bad")}</div>
-      <h4 class="adm-h">Деньги</h4><div class="adm-grid">
-        ${k(`${STAR}${fmt(d.paid_stars)}`, "пополнено всего", "gold")}${k(`${STAR}${fmt(d.paid_day)}`, "за сутки", "gold")}${k(fmt(d.payments), "оплат")}${k(`${STAR}${fmt(d.balances)}`, "на балансах")}</div>
-      <h4 class="adm-h">Активность</h4><div class="adm-grid">
-        ${k(fmt(d.messages), "сообщений")}${k(fmt(d.chats), "групп")}${k(fmt(d.channels), "каналов")}${k(fmt(d.transfers), "передач подарков")}
-        ${k(fmt(d.promo_uses), "промокодов")}${k(fmt(d.tasks_done), "заданий")}</div>
-      <h4 class="adm-h">Топ по балансу</h4><section class="list">${d.top.map((u, i) => `<button class="row adm-user" data-uid="${u.id}"><i class="adm-n">${i + 1}</i><span class="grow"><b>${esc(u.name)}</b><span>${u.handle ? "@" + esc(u.handle) : "ID " + u.id}</span></span><b class="adm-bal">${STAR}${fmt(u.balance)}</b></button>`).join("") || `<div class="row">Пока пусто</div>`}</section>`;
+    body().innerHTML = `${hero}${heldHtml}${H("Игроки", "hi")}<div class="adm-grid">
+        ${k(fmt(d.users), "всего", "", "hug")}${k(fmt(d.online), "онлайн", "ok", "fire")}${k(fmt(d.active_day), "за сутки", "", "calendar")}${k(fmt(d.active_week), "за неделю", "", "chart")}
+        ${k(fmt(d.new_day), "новых за сутки", "ok", "hatch")}${k(fmt(d.new_week), "новых за неделю", "", NY ? "blower" : "party")}${k(fmt(d.bot_users), "в боте", "", "phone")}${k(fmt(d.banned), "в бане", "bad", "devil")}</div>
+      ${H("Деньги", "money")}<div class="adm-grid">
+        ${k(`${STAR}${fmt(d.paid_stars)}`, "пополнено всего", "gold", "moneyface")}${k(`${STAR}${fmt(d.paid_day)}`, "за сутки", "gold", "money")}${k(fmt(d.payments), "оплат", "", "bag")}${k(`${STAR}${fmt(d.balances)}`, "на балансах", "", "sparkle")}</div>
+      ${H("Активность", "rocket")}<div class="adm-grid">
+        ${k(fmt(d.messages), "сообщений", "", "lol")}${k(fmt(d.chats), "групп", "", "party")}${k(fmt(d.channels), "каналов", "", "music")}${k(fmt(d.transfers), "передач подарков", "", NY ? "presents" : "gift")}
+        ${k(fmt(d.promo_uses), "промокодов", "", "star")}${k(fmt(d.tasks_done), "заданий", "", "medal")}</div>
+      ${H("Топ по балансу", "trophy")}<section class="list">${d.top.map((u, i) => `<button class="row adm-user" data-uid="${u.id}"><i class="adm-n">${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</i><span class="grow"><b>${esc(u.name)}</b><span>${u.handle ? "@" + esc(u.handle) : "ID " + u.id}</span></span><b class="adm-bal">${STAR}${fmt(u.balance)}</b></button>`).join("") || `<div class="row">Пока пусто</div>`}</section>`;
     body().onclick = async (e) => {
       const h = e.target.closest("[data-held]");
       if (h) {
@@ -128,24 +145,24 @@
         <div class="adm-kpi ${u.rtp ? "gold" : ""}"><b>${Math.round(u.rtp_base * 100)}%</b><span>RTP по настройке${u.rtp ? " (свой)" : ""}</span></div>
         <div class="adm-kpi ${u.wagered && u.won / u.wagered > u.rtp_base ? "bad" : "ok"}"><b>${u.wagered ? factRtp(u) : "—"}</b><span>фактический RTP</span></div></div>
       <p class="adm-note">Фактический RTP: выиграно ${STAR}${fmt(u.won)} из поставленных ${STAR}${fmt(u.wagered)}. На коротком отрезке он сильно скачет, к настройке приближается после сотен игр.</p>
-      <h4 class="adm-h">Шансы игрока ${u.rtp ? `<i class="adm-tag rtp">свои</i>` : `<i class="adm-tag">как у всех</i>`}</h4>
+      ${H(`Шансы игрока ${u.rtp ? `<i class="adm-tag rtp">свои</i>` : `<i class="adm-tag">как у всех</i>`}`, "mind")}
       <section class="list adm-form">
         <div class="adm-mode"><span class="grow"><b>Общий RTP игрока</b></span><input id="auRtpAll" type="number" inputmode="numeric" min="0" max="100" placeholder="${Math.round(u.rtp_base * 100)}" value="${u.rtp && u.rtp.all != null ? Math.round(u.rtp.all * 100) : ""}"><i>%</i></div>
         ${Object.keys(MODES).map((m) => `<div class="adm-mode"><span class="grow">${MODES[m]}</span><input type="number" inputmode="numeric" min="0" max="100" data-urtp="${m}" placeholder="${Math.round(u.rtp_effective[m] * 100)}" value="${u.rtp && u.rtp.modes && u.rtp.modes[m] != null ? Math.round(u.rtp.modes[m] * 100) : ""}"><i>%</i></div>`).join("")}
         <p class="adm-note">Серым показано, что действует сейчас. Пустое поле: режим берёт общий RTP игрока, а если его нет, общие настройки. У игрока меняется в течение минуты.</p>
         <div class="adm-btns"><button data-act="rtp" class="main">Сохранить шансы</button>${u.rtp ? `<button data-act="rtpreset">Как у всех</button>` : ""}</div>
       </section>
-      <h4 class="adm-h">Баланс</h4>
+      ${H("Баланс", "money")}
       <section class="list adm-form"><div class="adm-row2"><input id="auAmount" type="number" inputmode="numeric" placeholder="Сумма"><input id="auWager" type="number" inputmode="decimal" placeholder="Отыгрыш ×"></div>
         <input id="auNote" placeholder="Подпись для игрока, например «Бонус от админа»">
         <div class="adm-btns"><button data-act="add">Начислить</button><button data-act="sub">Списать</button><button data-act="set">Установить</button></div></section>
-      <h4 class="adm-h">Выдать подарок</h4>
+      ${H("Выдать подарок", "gift")}
       <section class="list adm-form">${giftPicker("auGift")}<div class="adm-btns"><button data-act="gift">Выдать подарок</button></div></section>
       <p class="adm-note">Изменения дойдут до игрока при следующем заходе в приложение, каждое ровно один раз.</p>
-      <h4 class="adm-h">Сообщение от бота</h4>
+      ${H("Сообщение от бота", "phone")}
       <section class="list adm-form"><textarea id="auMsg" rows="3" placeholder="Текст, можно с HTML-разметкой"></textarea><div class="adm-btns"><button data-act="msg">Отправить</button></div></section>
-      ${gifts.length ? `<h4 class="adm-h">Подарки</h4><div class="adm-gifts">${gifts.map((g) => `<span class="adm-gift" style="${A.bg(byId[g])}"><i class="pat"></i>${A.pic(byId[g])}</span>`).join("")}</div>` : ""}
-      ${u.grants.length ? `<h4 class="adm-h">Выдачи</h4><section class="list">${u.grants.map((g) => `<div class="row adm-line"><span class="grow">${g.kind === "gift" && byId[g.gift] ? esc(byId[g.gift].gift) : g.kind === "set" ? "Баланс = " + fmt(g.amount) : (g.amount > 0 ? "+" : "") + fmt(g.amount)}${g.wager ? ` · ×${g.wager}` : ""}</span><span class="hint">${g.hold ? "на проверке" : g.claimed ? "получено" : "ждёт"}</span></div>`).join("")}</section>` : ""}
+      ${gifts.length ? `${H("Подарки", "gift")}<div class="adm-gifts">${gifts.map((g) => `<span class="adm-gift" style="${A.bg(byId[g])}"><i class="pat"></i>${A.pic(byId[g])}</span>`).join("")}</div>` : ""}
+      ${u.grants.length ? `${H("Выдачи", "bag")}<section class="list">${u.grants.map((g) => `<div class="row adm-line"><span class="grow">${g.kind === "gift" && byId[g.gift] ? esc(byId[g.gift].gift) : g.kind === "set" ? "Баланс = " + fmt(g.amount) : (g.amount > 0 ? "+" : "") + fmt(g.amount)}${g.wager ? ` · ×${g.wager}` : ""}</span><span class="hint">${g.hold ? "на проверке" : g.claimed ? "получено" : "ждёт"}</span></div>`).join("")}</section>` : ""}
       <section class="list"><button class="row pn-row" data-act="verify">${u.verified ? "Снять галочку" : "Выдать галочку"}</button></section>
       <section class="list"><button class="row pn-row ${u.banned ? "" : "danger"}" data-act="ban">${u.banned ? "Разблокировать" : "Заблокировать игрока"}</button></section>`;
     body().onclick = async (e) => {
@@ -181,7 +198,7 @@
     loading();
     let d;
     try { d = await api("GET", "/api/admin/promos"); } catch (e) { return fail(e); }
-    body().innerHTML = `<h4 class="adm-h">Новый промокод</h4>
+    body().innerHTML = `${H("Новый промокод", "sparkle")}
       <section class="list adm-form">
         <input id="apCode" placeholder="Код любого вида: DUCK2026, ПОДАРОК, x5-boost. Пусто = сгенерировать" maxlength="40">
         <div class="seg flush adm-seg" id="apKind"><button data-k="stars" class="on">Звёзды</button><button data-k="gift">Подарок</button></div>
@@ -193,7 +210,7 @@
         <input id="apNote" placeholder="Заметка для себя (необязательно)">
         <div class="adm-btns"><button data-act="create" class="main">Создать</button></div>
       </section>
-      <h4 class="adm-h">Промокоды · ${d.promos.length}</h4>
+      ${H(`Промокоды · ${d.promos.length}`, "star")}
       <section class="list">${d.promos.map((p) => `<div class="row adm-promo ${p.active ? "" : "off"}"><span class="grow"><b class="adm-copy" data-copy="${esc(p.code)}">${esc(p.code)}</b>
           <span>${p.kind === "gift" && byId[p.gift] ? "🎁 " + esc(byId[p.gift].gift) : `${STAR}${fmt(p.amount)}`}${p.wager ? ` · отыгрыш ×${p.wager}` : ""} · ${p.uses}${p.uses_max ? "/" + p.uses_max : ""} активаций${p.expires ? ` · до ${new Date(p.expires * 1000).toLocaleDateString("ru-RU")}` : ""}${p.note ? " · " + esc(p.note) : ""}</span></span>
           <button class="mini-btn ${p.active ? "off" : ""}" data-toggle="${esc(p.code)}">${p.active ? "Выкл" : "Вкл"}</button><button class="mini-btn off" data-del="${esc(p.code)}">✕</button></div>`).join("") || `<div class="row">Промокодов пока нет</div>`}</section>`;
@@ -221,7 +238,7 @@
     loading();
     let d;
     try { d = await api("GET", "/api/admin/tasks"); } catch (e) { return fail(e); }
-    body().innerHTML = `<h4 class="adm-h">Новое задание</h4>
+    body().innerHTML = `${H("Новое задание", "calendar")}
       <section class="list adm-form">
         <div class="seg flush adm-seg" id="atKind"><button data-k="sub" class="on">Подписка на канал или чат</button><button data-k="link">Переход по ссылке</button></div>
         <input id="atTitle" placeholder="Название, например «Подпишись на канал DuckChance»" maxlength="80">
@@ -230,7 +247,7 @@
         <div class="adm-btns"><button data-act="create" class="main">Добавить</button></div>
       </section>
       <p class="adm-note">Подписку проверяет бот. Добавьте @${esc(A.BOT_USERNAME)} администратором в канал или чат, иначе Telegram не покажет ему участников.</p>
-      <h4 class="adm-h">Задания · ${d.tasks.length}</h4>
+      ${H(`Задания · ${d.tasks.length}`, "medal")}
       <section class="list">${d.tasks.map((t) => `<div class="row adm-promo ${t.active ? "" : "off"}"><span class="grow"><b>${esc(t.title)}</b><span>${t.kind === "sub" ? "Подписка " : "Ссылка "}${esc(t.target)} · ${STAR}${fmt(t.reward)} · выполнили ${fmt(t.done)}</span></span>
           <button class="mini-btn ${t.active ? "off" : ""}" data-toggle="${t.id}">${t.active ? "Выкл" : "Вкл"}</button><button class="mini-btn off" data-del="${t.id}">✕</button></div>`).join("") || `<div class="row">Своих заданий пока нет</div>`}</section>`;
     let kind = "sub";
@@ -252,15 +269,15 @@
   let draft = "", photo = "", btnMode = "play";
   function bc() {
     body().innerHTML = `<p class="adm-note">Для видео, файлов, GIF и любых премиум-эмодзи удобнее рассылка в боте: команда /admin → «Рассылка», бот разошлёт копию вашего сообщения как есть.</p>
-      <h4 class="adm-h">Текст</h4>
+      ${H("Текст", "mind")}
       <div class="adm-fmt">${[["b", "Ж"], ["i", "К"], ["u", "П"], ["s", "З"], ["code", "{ }"], ["tg-spoiler", "▒"], ["blockquote", "❝"], ["a", "🔗"]].map(([t, l]) => `<button data-wrap="${t}">${l}</button>`).join("")}</div>
       <div class="adm-ducks">${Object.keys(DUCKS).map((k) => `<button data-duck="${k}">${DUCKS[k]}</button>`).join("")}</div>
       <textarea id="abText" rows="9" placeholder="Текст рассылки. Выделите слово и нажмите кнопку форматирования.">${esc(draft)}</textarea>
       <div class="adm-photo">${photo ? `<img src="${esc(photo)}" alt=""><button data-act="nophoto">Убрать фото</button>` : `<button data-act="photo">Добавить фото</button>`}</div>
-      <h4 class="adm-h">Кнопка под сообщением</h4>
+      ${H("Кнопка под сообщением", "link")}
       <div class="seg flush adm-seg" id="abBtn"><button data-b="play" class="${btnMode === "play" ? "on" : ""}">«Играть»</button><button data-b="url" class="${btnMode === "url" ? "on" : ""}">Своя ссылка</button><button data-b="none" class="${btnMode === "none" ? "on" : ""}">Без кнопки</button></div>
       <div class="adm-row2" id="abUrl" ${btnMode === "url" ? "" : "hidden"}><input id="abBtnText" placeholder="Текст кнопки"><input id="abBtnUrl" placeholder="https://"></div>
-      <h4 class="adm-h">Предпросмотр</h4><div class="adm-prev" id="abPrev"></div>
+      ${H("Предпросмотр", "think")}<div class="adm-prev" id="abPrev"></div>
       <div class="adm-btns"><button data-act="test">Отправить себе</button><button data-act="all" class="main">Разослать всем</button></div>`;
     const ta = $("#abText");
     const prev = () => {
@@ -319,7 +336,7 @@
   function walletHtml(d) {
     const w = d.wallet || {}, acc = w.account, lg = w.login, ck = w.check;
     const row = (l, v) => `<div class="row pn-row"><span class="grow">${l}</span><b>${v}</b></div>`;
-    let html = acc ? `<h4 class="adm-h">Аккаунт подарков</h4>` : "";
+    let html = acc ? H("Аккаунт подарков", "presents") : "";
     if (!w.installed) html += `<p class="adm-note bad">На сервере не установлен Telethon. Выполните на сервере: <code>pip install -r requirements.txt</code> и перезапустите службу.</p>`;
     if (acc) {
       html += `<section class="list">
@@ -329,7 +346,7 @@
         ${d.balance != null ? row("Звёзды на аккаунте (комиссии за вывод)", `${STAR} ${fmt(d.balance)}`) : ""}
         ${w.sync_error ? `<div class="row pn-row adm-check bad"><i>✕</i><span class="grow">Сверка подарков: ${esc(w.sync_error)}</span></div>` : ""}
       </section>`;
-      html += `<h4 class="adm-h">Проверка аккаунта${w.checked_at ? " · " + when(w.checked_at) : ""}</h4>`;
+      html += H(`Проверка аккаунта${w.checked_at ? " · " + when(w.checked_at) : ""}`, ck && !ck.ok ? "think" : "ok");
       html += ck ? `<section class="list">${ck.items.map((x) => `<div class="row pn-row adm-check ${x.level}"><i>${CHECK_ICON[x.level] || "·"}</i><span class="grow">${esc(x.text)}</span></div>`).join("")}
           <div class="row pn-row adm-check ${ck.ok ? "ok" : "bad"}"><i>${ck.ok ? "✓" : "✕"}</i><span class="grow"><b>${ck.ok ? "Аккаунт годится для пополнений и выводов" : "Есть проблемы: исправьте пункты с ✕ и проверьте ещё раз"}</b></span></div></section>`
         : `<p class="adm-note">Аккаунт ещё не проверяли с запуска сервера.</p>`;
@@ -341,20 +358,20 @@
   }
   function loginHtml(w, lg) {
     if (lg && lg.step === "code") {
-      return `<h4 class="adm-h">Вход · шаг 2 из 2</h4><section class="list adm-form">
+      return `${H("Вход · шаг 2 из 2", "lock")}<section class="list adm-form">
         <label class="adm-lab">Код отправлен ${lg.via === "sms" ? "по SMS" : lg.via === "call" ? "звонком" : "в приложение Telegram"} на <b>${esc(lg.phone)}</b></label>
         <input id="nwCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="12345">
         <p class="adm-note">Не пересылайте код никому, даже себе в чат: Telegram сразу его отменит, и вход не пройдёт.</p>
         <div class="adm-btns"><button data-w="code" class="main">Войти</button><button data-w="cancel">Отмена</button></div></section>`;
     }
     if (lg && lg.step === "password") {
-      return `<h4 class="adm-h">Вход · облачный пароль</h4><section class="list adm-form">
+      return `${H("Вход · облачный пароль", "lock")}<section class="list adm-form">
         <label class="adm-lab">У аккаунта включена двухэтапная проверка${lg.hint ? `. Подсказка: <b>${esc(lg.hint)}</b>` : ""}</label>
         <input id="nwPass" type="password" autocomplete="current-password" maxlength="256" placeholder="Облачный пароль">
         <p class="adm-note">Пароль уходит в Telegram для входа и на сервере не сохраняется.</p>
         <div class="adm-btns"><button data-w="password" class="main">Войти</button><button data-w="cancel">Отмена</button></div></section>`;
     }
-    return `<h4 class="adm-h">${w.account ? "Подключить другой аккаунт" : "Подключить аккаунт"} · шаг 1 из 2</h4><section class="list adm-form">
+    return `${H(`${w.account ? "Подключить другой аккаунт" : "Подключить аккаунт"} · шаг 1 из 2`, "link")}<section class="list adm-form">
       <p class="adm-note">На этот аккаунт игроки дарят NFT-подарки (пополнение), с него сервер передаёт подарки игрокам (вывод). Нужен обычный аккаунт Telegram с username и звёздами на комиссии. api_id и api_hash выдают на <b>my.telegram.org</b> → API development tools.</p>
       <label class="adm-lab">api_id</label><input id="nwId" inputmode="numeric" maxlength="12" value="${esc(w.api_id || "")}" placeholder="1234567">
       <label class="adm-lab">api_hash</label><input id="nwHash" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${w.api_hash ? esc(w.api_hash) + " · пусто: оставить сохранённый" : "32 знака"}">
@@ -363,15 +380,15 @@
   }
   function nftPaint(d) {
     body().innerHTML = walletHtml(d) + `
-      <h4 class="adm-h">Подарки на аккаунте · в запасе ${d.counts.stock || 0}, личных ${d.counts.personal || 0}, выведено ${d.counts.out || 0}</h4>
+      ${H(`Подарки на аккаунте · в запасе ${d.counts.stock || 0}, личных ${d.counts.personal || 0}, выведено ${d.counts.out || 0}`, "gift")}
       <section class="list">${d.stock.length ? d.stock.map((s) => `<div class="row pn-row adm-nft">
           <span class="grow"><b>${esc(s.title)}</b><i>${s.gift && byId[s.gift] ? esc(byId[s.gift].model + " · " + byId[s.gift].backdrop) + " · " + STAR + " " + fmt(s.price || 0) : "нет в каталоге"}${s.inv ? " · закреплён за игроком" : ""}${s.movable ? "" : " · нельзя передать"}${s.fee ? ` · комиссия ${fmt(s.fee)}` : ""}</i></span>
           ${s.state === "sending" || s.inv ? `<em>${NFT_STATE[s.state] || s.state}</em>` : `<button class="mini-btn ${s.state === "stock" ? "" : "ghost"}" data-nft="${esc(s.owned)}" data-to="${s.state === "stock" ? "personal" : "stock"}">${s.state === "stock" ? "В запасе" : "Личный"}</button>`}</div>`).join("")
         : `<div class="row pn-row"><span class="grow">Пока пусто</span></div>`}</section>
       <p class="adm-note">Подарки, которые лежали на аккаунте до первой сверки, считаются личными и игрокам не выдаются. «В запасе»: подарок могут выиграть и вывести игроки. Нажмите, чтобы переключить.</p>
-      <h4 class="adm-h">Пополнения</h4>
+      ${H("Пополнения", "money")}
       <section class="list">${d.deposits.length ? d.deposits.map((x) => `<div class="row pn-row adm-nft"><span class="grow">${esc(x.title)}<i>от id ${x.sender || "скрыт"} · ${when(x.sent)}</i></span><em>${DEP_STATE[x.deposit] || esc(x.deposit)}</em></div>`).join("") : `<div class="row pn-row"><span class="grow">Пока не было</span></div>`}</section>
-      <h4 class="adm-h">Выводы</h4>
+      ${H("Выводы", "rocket")}
       <section class="list">${d.withdrawals.length ? d.withdrawals.map((x) => `<div class="row pn-row adm-nft"><span class="grow">${x.gift && byId[x.gift] ? esc(byId[x.gift].gift) : "Подарок"} → id ${x.user}<i>${when(x.created)}${x.fee ? ` · комиссия ${fmt(x.fee)}` : ""}${x.error ? " · " + esc(x.error) : ""}</i></span><em>${WD_STATE[x.status] || esc(x.status)}</em></div>`).join("") : `<div class="row pn-row"><span class="grow">Пока не было</span></div>`}</section>`;
     const focus = $("#nwCode") || $("#nwPass");
     if (focus) focus.focus();
@@ -438,14 +455,14 @@
     let s;
     try { s = await api("GET", "/api/admin/settings"); } catch (e) { return fail(e); }
     const pct = (v) => Math.round(v * 100);
-    body().innerHTML = `<h4 class="adm-h">Шансы</h4>
+    body().innerHTML = `${H("Шансы", "mind")}
       <section class="list adm-form">
         <label class="adm-lab">Отдача игрокам (RTP): <b id="asRv">${pct(s.rtp)}%</b>. Чем выше, тем чаще выигрывают. Преимущество казино: <b id="asEdge">${100 - pct(s.rtp)}%</b></label>
         <div class="adm-mode"><input id="asRtp" type="range" min="0" max="100" step="1" value="${pct(s.rtp)}" class="grow"><input id="asRtpN" type="number" inputmode="numeric" min="0" max="100" value="${pct(s.rtp)}"><i>%</i></div>
         ${Object.keys(MODES).map((m) => `<div class="adm-mode"><span class="grow">${MODES[m]}</span><input type="number" inputmode="numeric" min="0" max="100" data-mode="${m}" placeholder="${pct(s.rtp)}" value="${s.modes[m] != null ? pct(s.modes[m]) : ""}"><i>%</i></div>`).join("")}
         <p class="adm-note">Пустое поле: режим берёт общий RTP. Новые шансы включаются у игрока со следующего запуска приложения.</p>
       </section>
-      <h4 class="adm-h">Цены подарков</h4>
+      ${H("Цены подарков", "chart")}
       <section class="list">
         <label class="row pn-row"><span class="grow">Рыночные цены (Fragment)</span><input type="checkbox" class="sw" data-k="market_prices" ${s.market_prices !== false ? "checked" : ""}></label>
       </section>
@@ -454,7 +471,7 @@
         <p class="adm-note">${s.prices_date ? `Цены за ${esc(s.prices_date)}, загружено ${new Date((s.prices_at || 0) * 1000).toLocaleString("ru-RU")}. ` : "Цены ещё не загружались. "}Сервер обновляет их каждые 3 часа из открытых данных Fragment (минимальная цена коллекции).</p>
         <div class="adm-btns"><button data-act="prices">Обновить цены сейчас</button></div>
       </section>
-      <h4 class="adm-h">Функции</h4>
+      ${H("Функции", "rocket")}
       <section class="list">
         <label class="row pn-row"><span class="grow">Пополнение звёздами</span><input type="checkbox" class="sw" data-k="deposits" ${s.deposits ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Бесплатное яйцо раз в день</span><input type="checkbox" class="sw" data-k="free_egg" ${s.free_egg ? "checked" : ""}></label>

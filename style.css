@@ -1070,15 +1070,31 @@ button.pn-line b { color: var(--link); }
 .adm-x { color: var(--link); font-size: 16px; display: flex; align-items: center; gap: 4px; }
 .adm-x:last-child { justify-self: end; }
 .adm-x svg { width: 10px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.adm-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 14px 10px; background: var(--card); border-bottom: .5px solid var(--sep); flex: none; }
+.adm-title { display: flex; align-items: center; gap: 6px; }
+.adm-title .duck { width: 30px; height: 30px; margin: -6px 0; }
+.adm-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 10px 10px; background: var(--card); border-bottom: .5px solid var(--sep); flex: none; scroll-padding: 0 10px; }
 .adm-tabs::-webkit-scrollbar { display: none; }
-.adm-tabs button { flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--fill); font-size: 14px; font-weight: 500; transition: background .15s, color .15s; }
-.adm-tabs button.on { background: var(--btn); color: var(--btn-text); }
+.adm-tabs button { flex: none; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 70px; height: 62px; padding: 0 8px; border-radius: 14px;
+  background: var(--fill); font-size: 12px; font-weight: 500; color: var(--hint); transition: background .15s, color .15s, transform .12s; }
+.adm-tabs button .duck { width: 32px; height: 32px; }
+.adm-tabs button.on { background: color-mix(in srgb, var(--btn) 16%, var(--card)); color: var(--link); box-shadow: inset 0 0 0 1.5px var(--btn); }
+.adm-tabs button:active { transform: scale(.95); }
+.adm-hero { display: flex; align-items: center; gap: 12px; padding: 14px 16px 14px 10px; border-radius: 18px; background: var(--card); animation: rowIn .35s ease both; }
+.adm-hero .duck.xl { width: 84px; height: 84px; }
+.adm-hero > div { display: grid; gap: 4px; min-width: 0; }
+.adm-hero b { font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
+.adm-hero span { font-size: 14px; color: var(--hint); line-height: 1.3; }
+.adm-hero.ny { background: linear-gradient(135deg, color-mix(in srgb, #e53935 16%, var(--card)), color-mix(in srgb, #2e7d32 14%, var(--card))); }
+.adm-hero.ny b { color: var(--text); }
 .adm-body { flex: 1; overflow-y: auto; padding: 12px 14px calc(30px + var(--safe-b)); display: grid; gap: 12px; align-content: start; grid-auto-rows: max-content; overscroll-behavior: contain; }
 .adm-load { display: grid; place-items: center; padding: 60px; color: var(--hint); }
-.adm-h { font-size: 13px; font-weight: 500; color: var(--hint); text-transform: uppercase; letter-spacing: .4px; padding: 6px 4px 0; margin-bottom: -4px; }
+.adm-h { font-size: 13px; font-weight: 500; color: var(--hint); text-transform: uppercase; letter-spacing: .4px; padding: 6px 4px 0; margin-bottom: -4px; display: flex; align-items: center; gap: 6px; }
+.adm-h .duck.sm { width: 22px; height: 22px; margin: -3px 0; }
 .adm-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.adm-kpi { padding: 12px 14px; border-radius: 14px; background: var(--card); display: grid; gap: 2px; animation: rowIn .35s ease both; }
+.adm-kpi { position: relative; padding: 12px 14px; border-radius: 14px; background: var(--card); display: grid; gap: 2px; animation: rowIn .35s ease both; }
+.adm-kpi > .duck { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; }
+.adm-kpi:has(> .duck) b { padding-right: 34px; }
+.adm-kpi:active > .duck { transform: scale(.92); }
 .adm-kpi b { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 3px; letter-spacing: -.4px; }
 .adm-kpi b .star { width: 20px; height: 20px; }
 .adm-kpi span { font-size: 13px; color: var(--hint); }
@@ -1091,7 +1107,7 @@ button.pn-line b { color: var(--link); }
 .adm-user .grow > span { font-size: 13px; color: var(--hint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .adm-bal { display: flex; align-items: center; gap: 2px; font-weight: 600; font-size: 15px; flex: none; }
 .adm-bal .star { width: 16px; height: 16px; }
-.adm-n { font-style: normal; width: 22px; color: var(--hint); font-weight: 600; text-align: center; }
+.adm-n { font-style: normal; width: 22px; color: var(--hint); font-weight: 600; text-align: center; font-size: 15px; }
 .adm-tag { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--fill); font-weight: 500; }
 .adm-tag.bad { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
 .adm-tools { display: flex; gap: 8px; }
