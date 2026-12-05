@@ -835,14 +835,105 @@
   const nftAcc = () => "@" + ((nftCfg() && nftCfg().account) || "waynedeveloper");
   const openTgLink = (u) => { if (inTg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, "_blank"); };
   const ask = (text) => new Promise((res) => { if (inTg && tg.showConfirm) { try { return tg.showConfirm(text, (ok) => res(!!ok)); } catch {} } res(window.confirm(text)); });
+  // ---------- окно пополнения: звёзды, CryptoBot, xRocket, NFT-подарок ----------
+  const cryptoCfg = () => (App.live && App.live.crypto) || null;
+  const WAY_TEXT = { stars: "Оплата звёздами Telegram, зачисление сразу", cryptobot: "Оплата криптой в @CryptoBot: USDT, TON, BTC и другие",
+    xrocket: "Оплата криптой в @xRocket", keeper: "Перевод TON из кошелька Keeper (бывший Tonkeeper)", nft: "Передайте NFT-подарок, он появится у вас по оценке игры" };
+  let depWay = "stars", cryptoStars = 0, cryptoInv = null, cryptoTimer = null;
+  const usdOf = (n) => { const r = (cryptoCfg() && cryptoCfg().star_usd) || 0.015; return (Math.ceil(n * r * 100 - 1e-9) / 100).toFixed(2); };
+  function setWay(w) {
+    depWay = w;
+    all("#depWays .dep-way").forEach((b) => { b.classList.toggle("on", b.dataset.way === w); b.setAttribute("aria-selected", b.dataset.way === w); });
+    const pane = w === "cryptobot" || w === "xrocket" || w === "keeper" ? "crypto" : w;
+    all("#depositSheet .dep-pane").forEach((p) => (p.hidden = p.dataset.pane !== pane));
+    $("#depHeroText").textContent = WAY_TEXT[w];
+    const hero = $("#depositSheet .dep-hero .duck");
+    const heroDuck = { stars: "money", cryptobot: "moneyface", xrocket: "rocket", keeper: "comet", nft: NY ? "presents" : "gift" }[w];
+    if (hero && hero.dataset.duck !== heroDuck) { setDuck(hero, heroDuck); playDuck(hero, true); }
+    if (pane === "crypto") paintCrypto();
+  }
+  function paintCrypto() {
+    const c = cryptoCfg(); if (!c) return;
+    $("#cryptoPacks").innerHTML = c.packs.map((n, i) => `<button class="pack ${cryptoStars === n ? "on" : ""}" data-cs="${n}">
+      <span class="pile-s s${Math.min(4, 1 + Math.floor(i / 1.5))}">${STAR.repeat(Math.min(4, 1 + Math.floor(i / 1.5)))}</span><b>${fmt(n)}</b><i>$${usdOf(n)}</i></button>`).join("");
+    const btn = $("#cryptoPay"), name = { xrocket: "xRocket", keeper: "Keeper" }[depWay] || "CryptoBot";
+    btn.disabled = !(cryptoStars >= c.min);
+    btn.textContent = cryptoStars >= c.min ? `Оплатить $${usdOf(cryptoStars)} в ${name}` : cryptoStars ? `Минимум ${fmt(c.min)} звёзд` : "Выберите сумму";
+    $("#cryptoNote").textContent = `Курс: 100 звёзд = $${usdOf(100)}. ${depWay === "xrocket" ? "Цена в USDT" : depWay === "keeper" ? "Сумму в TON считаем по курсу на момент счёта" : "Можно платить USDT, TON, BTC и другими монетами"}. Звёзды придут сами после оплаты, обычно ${depWay === "keeper" ? "за 1–2 минуты" : "за полминуты"}.`;
+    if (!cryptoInv || cryptoInv.provider !== depWay) { $("#cryptoWait").hidden = true; $("#tonDetails").hidden = true; }
+    else { $("#cryptoWait").hidden = false; $("#tonDetails").hidden = depWay !== "keeper"; }
+  }
   function paintDeposit() {
-    const c = nftCfg();
-    $("#depNft").hidden = !(c && c.deposit);
+    const c = nftCfg(), cr = cryptoCfg(), prov = (cr && cr.providers) || [];
+    $('#depWays [data-way="nft"]').hidden = !(c && c.deposit);
+    $('#depWays [data-way="cryptobot"]').hidden = !prov.includes("cryptobot");
+    $('#depWays [data-way="xrocket"]').hidden = !prov.includes("xrocket");
+    $('#depWays [data-way="keeper"]').hidden = !prov.includes("keeper");
+    $("#depWays").hidden = [...all("#depWays .dep-way")].filter((b) => !b.hidden).length < 2;
     all(".nft-acc").forEach((n) => (n.textContent = nftAcc()));
     $("#depNote").textContent = "1 звезда в игре = 1 звезда Telegram. Звёзды тратятся только в играх и обратно не выводятся. " +
       (c && c.withdraw ? "Подарки из наличия можно вывести в Telegram." : "Выигранные подарки остаются у вас, вывод подарков в Telegram откроется позже.");
+    if ($(`#depWays [data-way="${depWay}"]`).hidden) depWay = "stars";
+    setWay(depWay);
   }
   all("[data-deposit]").forEach((b) => b.addEventListener("click", () => { paintDeposit(); openSheet($("#depositSheet")); }));
+  $("#depWays").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-way]"); if (!b || b.dataset.way === depWay) return;
+    hap.select(); playDuck($(".duck", b), false); setWay(b.dataset.way);
+  });
+  $("#cryptoPacks").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cs]"); if (!b) return;
+    cryptoStars = Number(b.dataset.cs); $("#cryptoOwn").value = ""; hap.select(); paintCrypto();
+  });
+  $("#cryptoOwn").addEventListener("input", () => { cryptoStars = Math.max(0, Math.floor(Number($("#cryptoOwn").value) || 0)); paintCrypto(); });
+  function waitCrypto(inv) {
+    cryptoInv = inv; clearTimeout(cryptoTimer);
+    $("#cryptoWait").hidden = false;
+    $("#cryptoWaitText").textContent = inv.provider === "keeper"
+      ? `Переведите ${inv.ton} TON с комментарием ${inv.comment}: ${fmt(inv.stars)} звёзд придут сами`
+      : `Счёт на ${fmt(inv.stars)} звёзд, $${inv.usd}. Оплатите его в ${inv.provider === "xrocket" ? "@xRocket" : "@CryptoBot"}, звёзды придут сами`;
+    $("#cryptoOpen").textContent = inv.provider === "keeper" ? "Открыть Keeper" : "Открыть счёт";
+    $("#tonDetails").hidden = inv.provider !== "keeper";
+    if (inv.provider === "keeper") { $("#tonAmount").textContent = `${inv.ton} TON`; $("#tonAddress").textContent = inv.address; $("#tonComment").textContent = inv.comment; }
+    const d = $("#cryptoWait .duck"); setDuck(d, "think"); playDuck(d, true);
+    let tries = 0;
+    const tick = async () => {
+      if (!cryptoInv || cryptoInv.id !== inv.id) return;
+      try {
+        const r = await App.api("GET", `/api/pay/crypto/${inv.id}`);
+        if (r.status === "paid") {
+          cryptoInv = null; $("#cryptoWait").hidden = true; $("#tonDetails").hidden = true;
+          hap.win(); toast(`Оплата прошла: +${fmt(r.stars)} звёзд`);
+          [300, 2000, 6000].forEach((ms) => setTimeout(() => App.claimGrants && App.claimGrants(), ms));
+          return;
+        }
+        if (r.status === "expired" || r.status === "cancelled") { cryptoInv = null; $("#cryptoWait").hidden = true; $("#tonDetails").hidden = true; toast("Счёт истёк, создайте новый"); return; }
+      } catch {}
+      if (++tries < 400) cryptoTimer = setTimeout(tick, tries < 30 ? 4000 : 10000);
+    };
+    cryptoTimer = setTimeout(tick, 4000);
+  }
+  $("#cryptoPay").addEventListener("click", async () => {
+    const c = cryptoCfg(); if (!c || cryptoStars < c.min || !App.api) return;
+    if (App.live && App.live.deposits === false) return toast("Пополнение временно отключено");
+    const btn = $("#cryptoPay"); btn.disabled = true; btn.textContent = "Создаём счёт…";
+    try {
+      const inv = await App.api("POST", "/api/pay/crypto", { provider: depWay, stars: cryptoStars });
+      hap.soft(); waitCrypto(inv);
+      if (inv.url) (inv.provider === "keeper" ? openOut : openTgLink)(inv.url);
+    } catch (e) {
+      toast(e && e.status === 429 ? "Слишком много счетов, подождите минуту" : e && e.message === "provider off" ? "Этот способ сейчас выключен" : "Не получилось создать счёт, попробуйте ещё раз");
+    }
+    paintCrypto();
+  });
+  $("#cryptoOpen").addEventListener("click", () => { if (cryptoInv && cryptoInv.url) (cryptoInv.provider === "keeper" ? openOut : openTgLink)(cryptoInv.url); });
+  // ссылка на кошелёк открывается вне Telegram: приложение Keeper подхватит её само
+  function openOut(u) { if (inTg && tg.openLink) { try { return tg.openLink(u); } catch {} } window.open(u, "_blank"); }
+  $("#tonDetails").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-copy-ton]"); if (!b || !cryptoInv) return;
+    const v = { ton: cryptoInv.ton, address: cryptoInv.address, comment: cryptoInv.comment }[b.dataset.copyTon];
+    try { await navigator.clipboard.writeText(v); hap.select(); toast("Скопировано"); } catch { toast(v); }
+  });
   $("#depNftGo").addEventListener("click", () => openTgLink("https://t.me/" + nftAcc().slice(1)));
   $("#depNftSync").addEventListener("click", async () => {
     if (!App.api) return;

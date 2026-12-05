@@ -410,6 +410,39 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pile-s .star { width: 26px; height: 26px; margin: 0 -5px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .18)); }
 .pile-s.s2 .star:nth-child(2), .pile-s.s3 .star:nth-child(2), .pile-s.s4 .star:nth-child(2) { width: 34px; height: 34px; z-index: 1; }
 .pile-s.s4 .star:nth-child(3) { width: 30px; height: 30px; }
+.dep-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.dep-ways[hidden] { display: none; }
+.dep-way { display: grid; justify-items: center; gap: 2px; padding: 10px 4px 9px; border-radius: 16px; background: var(--card); border: 2px solid transparent;
+  transition: border-color .15s, background .15s, transform .12s; }
+.dep-way[hidden] { display: none; }
+.dep-way .duck { width: 36px; height: 36px; margin-bottom: 2px; }
+.dep-way b { font-size: 13px; font-weight: 600; }
+.dep-way i { font-style: normal; font-size: 11px; color: var(--hint); white-space: nowrap; }
+.dep-way.on { border-color: var(--btn); background: color-mix(in srgb, var(--btn) 10%, var(--card)); }
+.dep-way:active { transform: scale(.96); }
+.dep-pane { display: grid; gap: 12px; }
+.dep-pane[hidden] { display: none; }
+.packs.crypto .pack { gap: 3px; padding-bottom: 10px; }
+.packs.crypto .pack i { font-style: normal; font-size: 13px; color: var(--hint); font-variant-numeric: tabular-nums; }
+.packs.crypto .pack.on i { color: var(--link); }
+.dep-own { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 50px; border-radius: 14px; background: var(--card); }
+.dep-own span { color: var(--hint); font-size: 15px; flex: none; }
+.dep-own input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; font-weight: 600; text-align: right; outline: none; }
+.dep-own .star { width: 20px; height: 20px; flex: none; }
+.dep-wait { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--btn) 10%, var(--card)); }
+.dep-wait[hidden] { display: none; }
+.dep-ton { display: grid; gap: 1px; border-radius: 16px; overflow: hidden; background: var(--sep); }
+.dep-ton[hidden] { display: none; }
+.dep-ton-row { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 8px; padding: 11px 14px; background: var(--card); text-align: left; }
+.dep-ton-row span { color: var(--hint); font-size: 14px; }
+.dep-ton-row b { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dep-ton-row b.mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.dep-ton-row i { font-style: normal; font-size: 13px; color: var(--link); }
+.dep-ton-row:active { background: var(--fill); }
+.dep-ton .dep-note { background: var(--card); padding: 10px 14px; text-align: left; }
+.dep-wait > div { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.dep-wait b { font-size: 15px; }
+.dep-wait span:not(.duck) { font-size: 13px; color: var(--hint); line-height: 1.3; }
 
 
 /* ================= узор из символов на фоне подарка ================= */
@@ -1129,6 +1162,21 @@ button.pn-line b { color: var(--link); }
 .adm-note.bad { color: var(--danger); }
 .adm-note code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--fill); padding: 1px 5px; border-radius: 5px; color: var(--text); }
 .adm-btns button.danger { color: var(--danger); }
+.adm-pay { gap: 10px; }
+.adm-pay-top { display: flex; align-items: center; gap: 10px; }
+.adm-pay-top .grow { display: grid; min-width: 0; }
+.adm-pay-top b { font-size: 17px; }
+.adm-pay-top i { font-style: normal; font-size: 13px; color: var(--hint); }
+.adm-pill { font-style: normal; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; background: var(--fill); color: var(--hint); flex: none; }
+.adm-pill.ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.adm-pay-stat { display: flex; gap: 14px; font-size: 14px; color: var(--hint); }
+.adm-pay-stat b { color: var(--text); }
+.adm-pay .row.pn-row { background: var(--fill); border-radius: 10px; min-height: 40px; padding: 0 12px; font-size: 15px; }
+.adm-btns.sm button { flex: 0 1 auto; min-width: 0; height: 34px; padding: 0 16px; border-radius: 10px; font-size: 14px; }
+.adm-pay .adm-btns.sm { justify-content: flex-end; }
+.adm-pay-top .duck.lg { width: 38px; height: 38px; }
+.adm-inl { display: inline-flex; align-items: center; gap: 3px; font-weight: 500; }
+.adm-inl .star { width: 15px; height: 15px; }
 .adm-btns button:disabled { opacity: .55; }
 .adm-check { gap: 10px; align-items: flex-start; padding-top: 12px; padding-bottom: 12px; line-height: 1.3; }
 .adm-check > i { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--hint); }

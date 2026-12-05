@@ -444,6 +444,8 @@ def api(method, path, uid, body, query):
         r = games.handle(method, p, uid, body, query, now)   # онлайн-краш, арена, лента выигрышей
     if r is None:
         r = nft.handle(method, p, uid, body, query, now)     # NFT через аккаунт подарков (Telethon): пополнение и вывод
+    if r is None:
+        r = crypto.handle(method, p, uid, body, query, now)  # пополнение криптой: CryptoBot и xRocket
     if r is not None:
         return r
 
@@ -902,6 +904,8 @@ import games                     # онлайн-игры: server/games.py
 games.bind(globals())
 import nft                       # NFT через аккаунт подарков (Telethon): server/nft.py
 nft.bind(globals())
+import crypto                    # пополнение криптой через CryptoBot и xRocket: server/crypto.py
+crypto.bind(globals())
 
 
 class Handler(BaseHTTPRequestHandler):

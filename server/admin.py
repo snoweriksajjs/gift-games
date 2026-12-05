@@ -251,7 +251,8 @@ def public_config(uid):
             "rtp": base, "modes": modes, "deposits": s["deposits"], "free_egg": s["free_egg"], "ref_bonus": s["ref_bonus"],
             "max_bet": s["max_bet"], "transfers": s["transfers"],
             "maintenance": s["maintenance"] and uid not in ADMINS, "maint_text": s["maint_text"], "withdraw_note": s["withdraw_note"],
-            "tasks": tasks, "admin": uid in ADMINS, "nft": sys.modules["nft"].public() if "nft" in sys.modules else None}
+            "tasks": tasks, "admin": uid in ADMINS, "nft": sys.modules["nft"].public() if "nft" in sys.modules else None,
+            "crypto": sys.modules["crypto"].public() if "crypto" in sys.modules else None}
 
 
 def gift_ok(g):

@@ -23,7 +23,7 @@
   let view = null, tab = "home", stackEl = null;
   // утки-стикеры на вкладках, в заголовках и плитках цифр (как в самом приложении)
   const TABS = [["home", "Обзор", "chart"], ["users", "Игроки", "user"], ["promos", "Промокоды", "star"], ["tasks", "Задания", "calendar"],
-    ["bc", "Рассылка", "phone"], ["nft", "NFT", "presents"], ["settings", "Настройки", "wizard"]];
+    ["bc", "Рассылка", "phone"], ["nft", "NFT", "presents"], ["pay", "Касса", "money"], ["settings", "Настройки", "wizard"]];
   const duck = (name, cls = "", loop) => `<span class="duck ${cls}" data-duck="${name}"${loop ? " data-loop" : ""}></span>`;
   const H = (text, d) => `<h4 class="adm-h">${d ? duck(d, "sm") : ""}<span>${text}</span></h4>`;
   const NY = !!A.NY;                                       // новогоднее оформление (core.js: декабрь и до 14 января)
@@ -71,7 +71,7 @@
   function loading() { body().innerHTML = `<div class="adm-load"><span class="spin"></span></div>`; }
   function render() {
     all(".adm-tabs [data-tab]", view).forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-    ({ home, users, promos, tasks, bc, nft, settings })[tab]();
+    ({ home, users, promos, tasks, bc, nft, pay, settings })[tab]();
   }
 
   // ---------- обзор ----------
@@ -449,6 +449,51 @@
     try { nftPaint(await api("GET", "/api/nft/admin")); } catch (e) { fail(e); }
   }
 
+  // ---------- касса: пополнение криптой через CryptoBot и xRocket (server/crypto.py) ----------
+  const PAY_INFO = {
+    cryptobot: { duck: "money", how: "В @CryptoBot: Crypto Pay → Create App → API Token. Цена счёта в долларах, игрок платит USDT, TON, BTC и другими монетами." },
+    xrocket: { duck: "rocket", how: "В @xRocket: Pay API → ваше приложение → API Version: Current → API Token. Цена счёта в USDT." },
+    keeper: { duck: "comet", how: "Адрес вашего TON-кошелька из Keeper (бывший Tonkeeper): «Получить» → скопировать адрес. Игроки переводят TON с комментарием, оплату сервер находит сам. Ключ не нужен." },
+  };
+  const PAY_STATE = { paid: "оплачен", active: "ждёт оплаты", failed: "не создался" };
+  function payPaint(d) {
+    const card = (k) => {
+      const p = d.providers[k], st = d.stats[k] || { n: 0, stars: 0 };
+      return `<section class="list adm-form adm-pay">
+        <div class="adm-pay-top">${duck(PAY_INFO[k].duck, "lg")}<span class="grow"><b>${p.name}</b><i>${p.enabled ? `Подключён${p.app ? " · " + esc(p.app) : ""}${p.testnet ? " · тестовая сеть" : ""}` : p.token ? "Выключен" : "Не подключён"}</i></span>
+          <em class="adm-pill ${p.enabled ? "ok" : ""}">${p.enabled ? "работает" : "выкл"}</em></div>
+        ${p.enabled ? `<div class="adm-pay-stat"><span>Оплат: <b>${fmt(st.n)}</b></span><span>Зачислено: <b>${STAR}${fmt(st.stars)}</b></span></div>` : ""}
+        ${k === "keeper" ? `<label class="adm-lab">Адрес кошелька</label><input data-pay-addr="${k}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${p.address ? esc(p.address) : "UQ… или EQ…"}">`
+          : `<label class="adm-lab">Ключ API</label><input data-pay-token="${k}" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${p.token ? esc(p.token) + " · пусто: оставить" : "вставьте API Token"}">`}
+        <p class="adm-note">${PAY_INFO[k].how}</p>
+        <label class="row pn-row"><span class="grow">Тестовая сеть</span><input type="checkbox" class="sw" data-pay-test="${k}" ${p.testnet ? "checked" : ""}></label>
+        <label class="row pn-row"><span class="grow">Принимать оплату</span><input type="checkbox" class="sw" data-pay-on="${k}" ${p.enabled || !(p.token || p.address) ? "checked" : ""}></label>
+        <div class="adm-btns sm"><button class="main" data-pay-save="${k}">${p.token || p.address ? "Сохранить" : "Подключить"}</button>${p.token || p.address ? `<button class="danger" data-pay-del="${k}">Отключить</button>` : ""}</div>
+      </section>`;
+    };
+    body().innerHTML = `<div class="adm-hero">${duck("money", "xl", true)}<div><b>Пополнение криптой</b><span>За сутки ${STAR}${fmt(d.paid_day || 0)}. Курс: 1 ${STAR} = $${d.star_usd} (меняется в «Настройках»), 100 ${STAR} = $${(Math.ceil(100 * d.star_usd * 100 - 1e-9) / 100).toFixed(2)}</span></div></div>
+      ${H("CryptoBot", "money")}${card("cryptobot")}${H("xRocket", "rocket")}${card("xrocket")}${H("Keeper (бывший Tonkeeper)", "comet")}${card("keeper")}
+      ${H("Последние счета", "bag")}<section class="list">${d.recent.length ? d.recent.map((x) => `<div class="row pn-row adm-nft"><span class="grow"><b class="adm-inl">${STAR}${fmt(x.stars)} · $${esc(x.usd)} → id ${x.user}</b><i>${d.providers[x.provider] ? d.providers[x.provider].name : esc(x.provider)} · ${when(x.created)}${x.paid_with ? " · " + esc(x.paid_with) : ""}</i></span><em>${PAY_STATE[x.status] || esc(x.status)}</em></div>`).join("") : `<div class="row pn-row"><span class="grow">Пока не было</span></div>`}</section>`;
+    let busy = false;
+    body().onclick = async (e) => {
+      const sv = e.target.closest("[data-pay-save]"), dl = e.target.closest("[data-pay-del]");
+      const b = sv || dl; if (!b || busy) return;
+      const k = b.dataset.paySave || b.dataset.payDel;
+      if (dl && !confirm(`Отключить ${d.providers[k].name}? Новые счета создаваться не будут, а уже выставленные не проверятся.`)) return;
+      busy = true; const label = b.textContent; b.disabled = true; b.textContent = "Проверяем…";
+      try {
+        const inp = $(`[data-pay-token="${k}"]`) || $(`[data-pay-addr="${k}"]`);
+        const r = await api("POST", "/api/pay/admin", dl ? { provider: k, remove: true } : { provider: k, token: inp.value.trim(), address: inp.value.trim(), testnet: $(`[data-pay-test="${k}"]`).checked, enabled: $(`[data-pay-on="${k}"]`).checked });
+        payPaint(r); hap.win(); toast(dl ? "Отключено" : k === "keeper" ? "Keeper: кошелёк найден" : `${r.providers[k].name}: ключ подошёл`);
+      } catch (er) { b.disabled = false; b.textContent = label; toast(er && er.message && er.message !== "error" ? er.message : "Не получилось сохранить"); }
+      finally { busy = false; }
+    };
+  }
+  async function pay() {
+    loading();
+    try { payPaint(await api("GET", "/api/pay/admin")); } catch (e) { fail(e); }
+  }
+
   // ---------- настройки ----------
   async function settings() {
     loading();
@@ -473,7 +518,7 @@
       </section>
       ${H("Функции", "rocket")}
       <section class="list">
-        <label class="row pn-row"><span class="grow">Пополнение звёздами</span><input type="checkbox" class="sw" data-k="deposits" ${s.deposits ? "checked" : ""}></label>
+        <label class="row pn-row"><span class="grow">Пополнение (звёзды и крипта)</span><input type="checkbox" class="sw" data-k="deposits" ${s.deposits ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Бесплатное яйцо раз в день</span><input type="checkbox" class="sw" data-k="free_egg" ${s.free_egg ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Технические работы</span><input type="checkbox" class="sw" data-k="maintenance" ${s.maintenance ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Передача подарков между игроками</span><input type="checkbox" class="sw" data-k="transfers" ${s.transfers !== false ? "checked" : ""}></label>
