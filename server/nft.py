@@ -1,32 +1,34 @@
-"""NFT-подарки через бизнес-аккаунт владельца: пополнение и автоматический вывод.
+"""NFT-подарки через аккаунт владельца (Telethon): пополнение и автоматический вывод.
 
-Подключение (делает владелец, один раз):
-  1. @BotFather → бот → Bot Settings → Business Mode → включить.
-  2. На аккаунте-хранилище (нужен Telegram Premium): Настройки → Telegram для бизнеса → Чат-боты → @DuckChanceApp,
-     права «Подарки и звёзды»: просмотр, передача подарков и перевод звёзд.
-  Бот получает событие business_connection. Подключение принимаем только от аккаунта из настройки nft_account
-  или от админа: иначе любой владелец Premium подключил бы бота и «пополнял» игроков чужими подарками.
+Подключение (делает админ во вкладке NFT, один раз): api_id и api_hash с my.telegram.org, телефон аккаунта,
+код из Telegram и облачный пароль, если он включён. Сессия хранится файлом на сервере (server/nft_telethon.py),
+после входа аккаунт сразу проверяется: сессия жива, это не бот, есть username, подарки и звёзды читаются.
+Пополнение и вывод работают, только пока последняя сверка подарков прошла успешно.
 
-Пополнение: игрок дарит NFT-подарок аккаунту. Сервер раз в 30 секунд и сразу после сообщения о подарке читает
-подарки аккаунта (getBusinessAccountGifts), находит новый в каталоге по коллекции, модели и фону и кладёт игроку
-в инвентарь. Подарки, которые лежали на аккаунте до первого подключения, личные: их не трогаем.
+Пополнение: игрок дарит NFT-подарок аккаунту. Сервер раз в 30 секунд и по кнопке «Я отправил подарок» читает
+подарки аккаунта, находит новый в каталоге по коллекции, модели и фону и кладёт игроку в инвентарь.
+Подарки, которые лежали на аккаунте до первой сверки, личные: их не трогаем.
 
-Вывод: сервер берёт такой же настоящий подарок из запаса и передаёт игроку (transferGift). Подарок, который игрок
-положил сам или выиграл из запаса, закреплён за ним, пока лежит у него. Комиссию Telegram за передачу аккаунт
-платит звёздами, игрок возмещает её из игрового баланса. Telegram передаёт подарок только в чат, где за последние
-24 часа было сообщение, поэтому перед выводом игрок пишет аккаунту любое сообщение.
+Вывод: сервер берёт такой же настоящий подарок из запаса и передаёт игроку. Подарок, который игрок положил сам
+или выиграл из запаса, закреплён за ним, пока лежит у него. Комиссию Telegram за передачу аккаунт платит звёздами,
+игрок возмещает её из игрового баланса. Передать можно только тому, кого аккаунт «знает»: игрок, который дарил
+подарок или писал аккаунту.
 """
-import json, os, threading, time, urllib.error
+import json, os, threading, time
+from concurrent.futures import TimeoutError as WaitTimeout
 
 import bank
 import catalog
+import nft_telethon as mt
 
 G = {}
 SYNC_EVERY = int(os.environ.get("NFT_SYNC_EVERY", "30"))           # сверка подарков аккаунта, секунд
 RESOLVE_AFTER = int(os.environ.get("NFT_RESOLVE_AFTER", "60"))     # через сколько секунд разбираем оборванный вывод
 PRIZE_SHARE = 0.7                # подарок из запаса идёт в выигрыш, если стоит не меньше 70% суммы (остаток звёздами)
-RIGHTS = {"can_view_gifts_and_stars": "просмотр подарков и звёзд", "can_transfer_and_upgrade_gifts": "передача подарков",
-          "can_transfer_stars": "перевод звёзд"}
+_active = None                   # аккаунт после последней удачной сверки
+_last_sync = 0
+_checked = {"at": 0, "result": None}      # последняя проверка аккаунта
+_sync_err = {"at": 0, "text": ""}
 _kick = threading.Event()
 _sync_lock = threading.Lock()
 _errs, _bal = {}, {"at": 0, "value": None}
@@ -36,8 +38,7 @@ def bind(g):
     G.update(g)
     with G["lock"]:
         G["db"].executescript("""
-        CREATE TABLE IF NOT EXISTS biz (id TEXT PRIMARY KEY, user INTEGER, username TEXT, name TEXT, rights TEXT,
-          enabled INTEGER, allowed INTEGER, date INTEGER, since INTEGER, updated INTEGER);
+        CREATE TABLE IF NOT EXISTS nft_session (account INTEGER PRIMARY KEY, since INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS nft_stock (owned TEXT PRIMARY KEY, gift TEXT, name TEXT, title TEXT, sender INTEGER, sent INTEGER,
           fee INTEGER, next_at INTEGER, movable INTEGER, inv INTEGER, state TEXT, deposit TEXT, seen INTEGER, raw TEXT);
         CREATE INDEX IF NOT EXISTS nft_stock_gift ON nft_stock (gift, state);
@@ -63,40 +64,22 @@ def report(where, e):
 
 
 def account_name():
-    return str(G["admin"].settings().get("nft_account") or "").lstrip("@")
+    return mt.conf().get("username") or str(G["admin"].settings().get("nft_account") or "").lstrip("@")
 
 
-def allowed_user(u):
-    name = (u.get("username") or "").lower()
-    return u.get("id") in G["admin"].ADMINS or bool(name and name == account_name().lower())
+BLOCKING = ("user", "id", "owner", "status")      # пункты проверки, при которых аккаунтом пользоваться нельзя
 
 
 def conn():
-    """Действующее подключение бизнес-аккаунта: последнее включённое и разрешённое."""
-    r = G["q1"]("SELECT * FROM biz WHERE enabled=1 AND allowed=1 ORDER BY date DESC LIMIT 1")
-    if r:
-        r["rights"] = json.loads(r["rights"] or "{}")
-    return r
-
-
-def right(c, name):
-    return bool(c and (c.get("rights") or {}).get(name))
-
-
-def first_since():
-    """С какого момента подарки аккаунта считаются пополнениями: первое подключение."""
-    r = G["q1"]("SELECT MIN(since) s FROM biz WHERE allowed=1")
-    return (r or {}).get("s") or int(time.time())
+    """Аккаунт, с которым можно работать: последняя сверка прошла недавно и проверка не нашла запретов."""
+    ck = _checked["result"]
+    if ck and any(x["level"] == "bad" and x["key"] in BLOCKING for x in ck["items"]):
+        return None
+    return _active if time.monotonic() - _last_sync < max(120, 3 * SYNC_EVERY) else None
 
 
 def tg_error(e):
-    if isinstance(e, urllib.error.HTTPError):
-        try:
-            body = e.read().decode("utf-8", "ignore")
-            return json.loads(body).get("description") or body[:200]
-        except Exception:
-            return f"HTTP {e.code}"
-    return repr(e)[:200]
+    return str(e)[:200] if isinstance(e, (mt.LoginError, mt.Rejected)) else (type(e).__name__ + ": " + str(e))[:200]
 
 
 def _bg(fn, *a):
@@ -124,42 +107,6 @@ def kick():
     _kick.set()
 
 
-# ---------- события бота ----------
-def on_connection(bc):
-    u = bc.get("user") or {}
-    ok, now = allowed_user(u), int(time.time())
-    with G["lock"]:
-        old = G["db"].execute("SELECT since FROM biz WHERE id=?", (bc["id"],)).fetchone()
-        first = G["db"].execute("SELECT MIN(since) FROM biz WHERE allowed=1").fetchone()[0]
-        since = old["since"] if old and old["since"] else (first or int(bc.get("date") or now))
-        G["db"].execute("INSERT OR REPLACE INTO biz (id, user, username, name, rights, enabled, allowed, date, since, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (bc["id"], u.get("id"), u.get("username") or "", f"{u.get('first_name') or ''} {u.get('last_name') or ''}".strip(),
-                         json.dumps(bc.get("rights") or {}), 1 if bc.get("is_enabled") else 0, 1 if ok else 0, int(bc.get("date") or now), since, now))
-    who = "@" + u["username"] if u.get("username") else f"id {u.get('id')}"
-    miss = [v for k, v in RIGHTS.items() if not (bc.get("rights") or {}).get(k)]
-    if not ok:
-        admins(f"Бизнес-аккаунт {who} подключил бота, но это не аккаунт для NFT из настроек админки. Подключение не используется.")
-    elif not bc.get("is_enabled"):
-        admins(f"Бизнес-аккаунт {who} отключил бота: пополнение и вывод NFT остановлены.")
-    else:
-        admins(f"Бизнес-аккаунт {who} подключён." + (f" Не хватает прав: {', '.join(miss)}." if miss else " Все права на месте: пополнение и вывод NFT работают."))
-    kick()
-
-
-def on_gift_message(m):
-    """Сообщение о подарке в чатах бизнес-аккаунта: сверяем подарки сразу."""
-    c = conn()
-    if not c or m.get("business_connection_id") != c["id"]:
-        return
-    frm = (m.get("from") or {}).get("id")
-    if frm == c["user"]:          # подарок отправил сам аккаунт (это вывод игроку), не пополнение
-        return
-    if m.get("unique_gift"):
-        kick()
-    elif m.get("gift") and frm:
-        send_to(frm, "Пополнение принимает только NFT-подарки (улучшенные). Обычный подарок сам не зачисляется: напишите в поддержку бота.")
-
-
 # ---------- сверка подарков аккаунта ----------
 def describe(og):
     g = og.get("gift") or {}
@@ -170,35 +117,37 @@ def describe(og):
             "next_at": int(og.get("next_transfer_date") or 0) or None, "movable": movable}
 
 
-def fetch_all(c):
-    out, offset = {}, ""
-    for _ in range(50):
-        r = G["tg_call"]("getBusinessAccountGifts", business_connection_id=c["id"], exclude_unlimited=True,
-                         exclude_limited_upgradable=True, exclude_limited_non_upgradable=True, offset=offset, limit=100)["result"]
-        for og in r.get("gifts") or []:
-            if og.get("type") == "unique" and og.get("owned_gift_id"):
-                out[og["owned_gift_id"]] = og
-        offset = r.get("next_offset") or ""
-        if not offset:
-            break
-    return out
-
-
 def sync():
-    c = conn()
-    if not c or not right(c, "can_view_gifts_and_stars"):
+    global _active, _last_sync
+    if not mt.ready():
+        _active = None
         return False
     with _sync_lock:
-        owned = fetch_all(c)
-        now, since, unknown = int(time.time()), first_since(), []
-        with G["lock"]:
+        uid, username, snapshot = mt.call(mt.inventory)
+        c = {"user": uid, "username": username}
+        now, unknown, owned = int(time.time()), [], {}
+        with bank.tx():
+            previous = bank.q1("SELECT account, since FROM nft_session LIMIT 1")
+            if previous and previous["account"] != uid:
+                raise mt.LoginError("Склад в базе принадлежит другому аккаунту")
+            since = previous["since"] if previous else now + 1      # всё, что лежало до первой сверки, личное
+            bank.ex("INSERT OR IGNORE INTO nft_session (account, since) VALUES (?, ?)", uid, since)
+            for msg, og in snapshot.items():
+                key = f"mt:{uid}:{msg}"
+                if not previous:
+                    # подарки, записанные ещё при бизнес-аккаунте: у них другие номера, узнаём по slug
+                    old = bank.q1("SELECT owned FROM nft_stock WHERE name=? AND owned NOT LIKE 'mt:%' AND state IN ('stock', 'personal', 'sending')", og["gift"]["name"])
+                    if old:
+                        bank.ex("UPDATE nft_stock SET owned=? WHERE owned=?", key, old["owned"])
+                        bank.ex("UPDATE withdrawals SET owned=? WHERE owned=? AND status='sending'", key, old["owned"])
+                owned[key] = og
             rows = {r["owned"]: dict(r) for r in G["db"].execute("SELECT owned, state FROM nft_stock").fetchall()}
             for oid, og in owned.items():
                 d = describe(og)
                 if oid not in rows:
                     personal = int(og.get("send_date") or 0) < since
                     deposit = None
-                    if not personal and d["sender"] and d["sender"] != c["user"]:
+                    if not personal and d["sender"] and d["sender"] != uid:
                         deposit = "new" if d["gift"] else "unknown"
                         if not d["gift"]:
                             unknown.append(d)
@@ -210,8 +159,10 @@ def sync():
                     G["db"].execute("UPDATE nft_stock SET fee=?, next_at=?, movable=?, seen=?, state=CASE WHEN state='gone' THEN 'stock' ELSE state END WHERE owned=?",
                                     (d["fee"], d["next_at"], d["movable"], now, oid))
             for oid, r in rows.items():
-                if oid not in owned and r["state"] in ("stock", "personal"):   # владелец сам передал или продал подарок
+                if oid.startswith(f"mt:{uid}:") and oid not in owned and r["state"] in ("stock", "personal"):   # владелец сам передал или продал подарок
                     G["db"].execute("UPDATE nft_stock SET state='gone', seen=? WHERE owned=?", (now, oid))
+        _active, _last_sync = c, time.monotonic()
+        _sync_err["text"] = ""
         resolve_sending(owned)
     for d in unknown:
         admins(f"Пришёл NFT-подарок {d['title']} от id {d['sender']}, но его модели или фона нет в каталоге. Зачислите игроку вручную через выдачи.")
@@ -222,12 +173,14 @@ def sync():
 
 def loop():
     time.sleep(3)
+    kick()
     while True:
         _kick.wait(SYNC_EVERY)
         _kick.clear()
         try:
             sync()
         except Exception as e:
+            _sync_err.update(at=int(time.time()), text=tg_error(e))
             report("сверка", e)
 
 
@@ -239,7 +192,7 @@ def credit(r):
             fresh = G["db"].execute("UPDATE nft_stock SET deposit='waiting' WHERE owned=? AND deposit='new'", (r["owned"],)).rowcount
             inv = None
         else:
-            if G["db"].execute("UPDATE nft_stock SET deposit='credited' WHERE owned=? AND deposit IN ('new', 'waiting')", (r["owned"],)).rowcount != 1:
+            if G["db"].execute("UPDATE nft_stock SET deposit='credited' WHERE owned=? AND state='stock' AND deposit IN ('new', 'waiting')", (r["owned"],)).rowcount != 1:
                 return
             inv = bank.add_gift(uid, r["gift"], "пополнение NFT-подарком")
             G["db"].execute("UPDATE nft_stock SET inv=? WHERE owned=?", (inv, r["owned"]))
@@ -272,7 +225,7 @@ def prize_from_stock(uid, value):
     Возвращает (подарок каталога, номер в инвентаре) или None."""
     if value <= 0 or not public()["withdraw"]:
         return None
-    rows = G["db"].execute("SELECT s.owned, s.gift FROM nft_stock s WHERE s.state='stock' AND s.movable=1 AND s.gift IS NOT NULL "
+    rows = G["db"].execute("SELECT s.owned, s.gift FROM nft_stock s WHERE s.state='stock' AND COALESCE(s.deposit, '') NOT IN ('new', 'waiting') AND s.movable=1 AND s.gift IS NOT NULL "
                            "AND (s.inv IS NULL OR NOT EXISTS (SELECT 1 FROM inventory i WHERE i.uid=s.inv))").fetchall()
     best = None
     for r in rows:
@@ -288,7 +241,7 @@ def prize_from_stock(uid, value):
 
 def reserve(inv, gid):
     """Выигранный подарок (апгрейд) закрепляем за игроком, если такой же есть в запасе. Внутри транзакции."""
-    r = G["db"].execute("SELECT owned FROM nft_stock WHERE state='stock' AND movable=1 AND gift=? "
+    r = G["db"].execute("SELECT owned FROM nft_stock WHERE state='stock' AND COALESCE(deposit, '') NOT IN ('new', 'waiting') AND movable=1 AND gift=? "
                         "AND (inv IS NULL OR NOT EXISTS (SELECT 1 FROM inventory i WHERE i.uid=nft_stock.inv)) LIMIT 1", (gid,)).fetchone()
     if r:
         G["db"].execute("UPDATE nft_stock SET inv=? WHERE owned=?", (inv, r["owned"]))
@@ -305,7 +258,7 @@ def availability(uid, now=None):
         part = gifts[k:k + 500]
         stock += [dict(r) for r in G["db"].execute(
             f"SELECT s.owned, s.gift, s.fee, s.next_at, s.inv, EXISTS (SELECT 1 FROM inventory i WHERE i.uid=s.inv) AS held "
-            f"FROM nft_stock s WHERE s.state='stock' AND s.movable=1 AND s.gift IN ({','.join('?' * len(part))}) ORDER BY s.fee", part).fetchall()]
+            f"FROM nft_stock s WHERE s.state='stock' AND COALESCE(s.deposit, '') NOT IN ('new', 'waiting') AND s.movable=1 AND s.gift IN ({','.join('?' * len(part))}) ORDER BY s.fee", part).fetchall()]
     used, out = set(), {}
     mine = {i["uid"] for i in items}
     for s in stock:                       # сначала подарки, закреплённые за этим игроком
@@ -325,8 +278,7 @@ def availability(uid, now=None):
 
 def public():
     c = conn()
-    return {"account": (c and c.get("username")) or account_name(), "deposit": bool(c and right(c, "can_view_gifts_and_stars")),
-            "withdraw": bool(c and right(c, "can_transfer_and_upgrade_gifts") and right(c, "can_view_gifts_and_stars"))}
+    return {"account": (c and c.get("username")) or account_name(), "deposit": bool(c and c.get("username")), "withdraw": bool(c)}
 
 
 def mine(uid):
@@ -358,12 +310,18 @@ def undo(w, why):
 
 
 def resolve_sending(owned):
-    """Вывод, который оборвался на середине (перезапуск, обрыв связи): подарок ушёл, если его больше нет на аккаунте."""
+    """Вывод, который оборвался на середине (перезапуск, обрыв связи): подарок ушёл, если у него новый владелец — игрок.
+    Если подарок всё ещё на аккаунте, оставляем «отправляется»: Telegram мог ещё не провести оплату комиссии,
+    такой вывод админ разбирает сам по истории передач."""
     for w in G["q"]("SELECT * FROM withdrawals WHERE status='sending' AND created<?", int(time.time()) - RESOLVE_AFTER):
         if w["owned"] in owned:
-            undo(w, "Telegram не подтвердил передачу")
-        else:
-            finish(w)
+            continue
+        stock = bank.q1("SELECT name FROM nft_stock WHERE owned=?", w["owned"])
+        try:
+            if stock and stock["name"] and mt.call(mt.owner, stock["name"]) == w["user"]:
+                finish(w)
+        except Exception as e:
+            report("проверка вывода", e)
 
 
 def write_first(why):
@@ -379,8 +337,13 @@ def checking(uid, e):
 
 
 def withdraw(uid, body):
+    with _sync_lock:              # сверка и вывод не идут одновременно: иначе сверка увидит подарок «на полпути»
+        return _withdraw(uid, body)
+
+
+def _withdraw(uid, body):
     c = conn()
-    if not c or not right(c, "can_transfer_and_upgrade_gifts"):
+    if not c:
         raise err(503, "withdraw off")
     G["limit"](uid, "withdraw", 6, 60)
     inv_uid = body.get("uid")
@@ -402,8 +365,6 @@ def withdraw(uid, body):
             raise err(409, f"later:{a['at']}")
         st = bank.q1("SELECT owned, gift, name, title, fee FROM nft_stock WHERE owned=? AND state='stock'", a["owned"])
         fee = int(st["fee"] or 0)
-        if fee and not right(c, "can_transfer_stars"):
-            raise err(503, "fee right")
         if fee and (star_balance(c) or 0) < fee:      # комиссию платит аккаунт: без звёзд Telegram откажет
             low_stars(fee)
             raise err(503, "no stars")
@@ -416,18 +377,13 @@ def withdraw(uid, body):
                       uid, item["gift"], st["owned"], fee, now).lastrowid
     rec = {"id": wid, "user": uid, "gift": item["gift"], "owned": st["owned"], "fee": fee}
     try:
-        params = {"business_connection_id": c["id"], "owned_gift_id": st["owned"], "new_owner_chat_id": uid}
-        if fee:
-            params["star_count"] = fee
-        G["tg_call"]("transferGift", **params)
-    except urllib.error.HTTPError as e:
-        why = tg_error(e)
-        if e.code < 500:
-            undo(rec, why)
-            print("Вывод не прошёл:", uid, st["title"], why, flush=True)
-            raise err(409, "write first" if write_first(why) else f"telegram: {why[:160]}")
-        return checking(uid, e)           # ответ Telegram неясен: сверка через минуту решит, ушёл подарок или нет
-    except Exception as e:                # обрыв связи: подарок мог уйти, ждём сверку
+        mt.call(mt.transfer, st["owned"].split(":")[-1], uid, fee)
+    except mt.Rejected as e:              # Telegram отказал до передачи: возвращаем подарок и комиссию
+        why = str(e)
+        undo(rec, why)
+        print("Вывод не прошёл:", uid, st["title"], why, flush=True)
+        raise err(409, "write first" if write_first(why) else f"telegram: {why[:160]}")
+    except Exception as e:                # ответ неясен или обрыв связи: подарок мог уйти, ждём сверку
         return checking(uid, e)
     finish(rec)
     _bal["at"] = 0                        # после передачи звёзд на аккаунте стало меньше
@@ -442,27 +398,66 @@ def low_stars(fee):
     """Напомнить админу пополнить звёзды аккаунта: не чаще раза в час."""
     if time.time() - _low["at"] > 3600:
         _low["at"] = time.time()
-        admins(f"Игрок хотел вывести подарок, но на бизнес-аккаунте не хватает звёзд на комиссию Telegram ({fee}). Пополните звёзды на аккаунте @{account_name()}.")
+        admins(f"Игрок хотел вывести подарок, но на аккаунте подарков не хватает звёзд на комиссию Telegram ({fee}). Пополните звёзды на аккаунте @{account_name()}.")
 
 
 # ---------- админка ----------
 def star_balance(c):
-    if not c or not right(c, "can_view_gifts_and_stars"):
+    if not c:
         return None
     if time.time() - _bal["at"] > 60:
         try:
-            _bal["value"] = G["tg_call"]("getBusinessAccountStarBalance", business_connection_id=c["id"])["result"].get("amount")
+            _bal["value"] = mt.call(mt.balance)
         except Exception as e:
             report("баланс", e)
         _bal["at"] = time.time()
     return _bal["value"]
 
 
+def owner_account():
+    r = G["q1"]("SELECT account FROM nft_session LIMIT 1")
+    return r["account"] if r else None
+
+
+def allow_account(new_id):
+    """Можно ли подключить аккаунт new_id. Другой аккаунт можно, только если на складе прежнего нет подарков игроков."""
+    with G["lock"]:
+        prev = G["db"].execute("SELECT account FROM nft_session LIMIT 1").fetchone()
+        if not prev or prev["account"] == new_id:
+            return
+        busy = G["db"].execute("SELECT COUNT(*) FROM nft_stock WHERE state IN ('stock', 'sending') AND owned LIKE ?",
+                               (f"mt:{prev['account']}:%",)).fetchone()[0]
+        if busy:
+            raise mt.LoginError(f"На складе {busy} подарков прежнего аккаунта (id {prev['account']}). Сначала переключите их в личные "
+                                f"или дождитесь выводов, потом подключайте другой аккаунт")
+        G["db"].execute("UPDATE nft_stock SET state='gone' WHERE owned LIKE ? AND state='personal'", (f"mt:{prev['account']}:%",))
+        G["db"].execute("DELETE FROM nft_session")
+
+
+def run_check():
+    """Проверить аккаунт и запомнить результат для вкладки NFT."""
+    try:
+        r = mt.call(mt.check, owner_account(), timeout=60)
+    except Exception as e:
+        r = {"ok": False, "items": [{"key": "session", "level": "bad", "text": "Проверка не завершилась: " + tg_error(e)}], "me": None}
+    _checked.update(at=int(time.time()), result=r)
+    if r.get("me") and r["me"].get("stars") is not None:
+        _bal.update(at=time.time(), value=r["me"]["stars"])
+    return r
+
+
+def wallet_view():
+    c = mt.conf()
+    return {"installed": mt.installed(), "ready": mt.ready(),
+            "account": {"id": c.get("account_id"), "username": c.get("username") or "", "name": c.get("name") or "",
+                        "phone": c.get("phone") or "", "connected": c.get("connected")} if c.get("account_id") else None,
+            "api_id": c.get("api_id"), "api_hash": ("•" * 8 + str(c["api_hash"])[-4:]) if c.get("api_hash") else "",
+            "login": mt.login_step(), "check": _checked["result"], "checked_at": _checked["at"],
+            "sync_error": _sync_err["text"], "owner": owner_account()}
+
+
 def admin_view():
     c = conn()
-    last = G["q1"]("SELECT id, user, username, name, rights, enabled, allowed, date, since, updated FROM biz ORDER BY updated DESC LIMIT 1")
-    if last:
-        last["rights"] = json.loads(last["rights"] or "{}")
     stock = G["q"]("SELECT owned, gift, name, title, sender, sent, fee, next_at, movable, inv, state, deposit FROM nft_stock "
                    "WHERE state IN ('stock', 'personal', 'sending') ORDER BY sent DESC LIMIT 300")
     for s in stock:
@@ -471,8 +466,78 @@ def admin_view():
     counts = {r["state"]: r["n"] for r in G["q"]("SELECT state, COUNT(*) n FROM nft_stock GROUP BY state")}
     wd = G["q"]("SELECT id, user, gift, owned, fee, status, error, created, done FROM withdrawals ORDER BY id DESC LIMIT 40")
     deps = G["q"]("SELECT owned, title, sender, sent, deposit FROM nft_stock WHERE deposit IS NOT NULL ORDER BY sent DESC LIMIT 40")
-    return {"conn": last, "active": bool(c), "rights": RIGHTS, "account": account_name(), "balance": star_balance(c),
+    return {"conn": c, "active": bool(c), "account": account_name(), "balance": star_balance(c), "wallet": wallet_view(),
             "stock": stock, "counts": counts, "withdrawals": wd, "deposits": deps, **public()}
+
+
+def _connected(uid, r):
+    """Вход прошёл: проверить аккаунт, сверить подарки и показать username игрокам."""
+    global _active
+    _active = None
+    G["admin"].log(uid, "nft_login", {"account": r.get("id"), "username": r.get("username")})
+    if r.get("username"):
+        G["run"]("INSERT INTO settings (key, value) VALUES ('nft_account', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                 json.dumps(r["username"]))
+    run_check()
+    try:
+        sync()
+    except Exception as e:
+        _sync_err.update(at=int(time.time()), text=tg_error(e))
+        report("сверка", e)
+
+
+def wallet_action(uid, act, body):
+    """Вход в аккаунт подарков из админки: код, облачный пароль, проверка, отключение."""
+    global _active
+    if act in ("login", "code", "password"):
+        G["limit"](uid, "nftlogin", 12, 600)
+    if act != "check" and not mt.installed():
+        raise err(409, "На сервере не установлен Telethon: pip install -r requirements.txt")
+    try:
+        if act == "login":
+            api_id, api_hash = str(body.get("api_id") or "").strip(), str(body.get("api_hash") or "").strip()
+            phone = "+" + "".join(ch for ch in str(body.get("phone") or "") if ch.isdigit())
+            cur = mt.conf()
+            if not api_hash and cur.get("api_hash") and api_id == str(cur.get("api_id")):
+                api_hash = cur["api_hash"]                # api_hash уже сохранён: заново вводить не нужно
+            if not api_id.isdigit() or not (5 <= len(api_id) <= 12):
+                raise mt.LoginError("api_id: число с my.telegram.org")
+            if len(api_hash) != 32 or any(ch not in "0123456789abcdef" for ch in api_hash.lower()):
+                raise mt.LoginError("api_hash: 32 знака с my.telegram.org")
+            if not (8 <= len(phone) <= 16):
+                raise mt.LoginError("Номер телефона полностью, с кодом страны: +79991234567")
+            mt.call(mt.login_start, int(api_id), api_hash.lower(), phone)
+            G["admin"].log(uid, "nft_login_code", {"phone": mt.mask_phone(phone)})
+        elif act == "code":
+            code = "".join(ch for ch in str(body.get("code") or "") if ch.isdigit())
+            if not 4 <= len(code) <= 8:
+                raise mt.LoginError("Код из Telegram: 5 цифр")
+            r = mt.call(mt.login_code, code, allow_account)
+            if r and r.get("step") == "done":
+                _connected(uid, r)
+        elif act == "password":
+            pw = str(body.get("password") or "")
+            if not pw or len(pw) > 256:
+                raise mt.LoginError("Введите облачный пароль")
+            r = mt.call(mt.login_password, pw, allow_account)
+            if r and r.get("step") == "done":
+                _connected(uid, r)
+        elif act == "cancel":
+            mt.call(mt.login_cancel)
+        elif act == "check":
+            run_check()
+        elif act == "logout":
+            mt.call(mt.logout)
+            _active = None
+            _checked.update(at=0, result=None)
+            G["admin"].log(uid, "nft_logout", {})
+        else:
+            raise err(404, "not found")
+    except mt.LoginError as e:
+        raise err(409, str(e))
+    except WaitTimeout:
+        raise err(504, "Telegram долго не отвечает, попробуйте ещё раз")
+    return admin_view()
 
 
 def handle(method, p, uid, body, query, now):
@@ -494,10 +559,14 @@ def handle(method, p, uid, body, query, now):
             return admin_view()
         if a == ["admin", "sync"] and method == "POST":
             try:
-                sync()
+                if not sync():
+                    raise mt.LoginError("Аккаунт подарков не подключён")
             except Exception as e:
+                _sync_err.update(at=int(time.time()), text=tg_error(e))
                 raise err(502, f"telegram: {tg_error(e)}")
             return admin_view()
+        if len(a) == 3 and a[1] == "wallet" and method == "POST":
+            return wallet_action(uid, a[2], body)
         if a == ["admin", "state"] and method == "POST":
             st, oid = body.get("state"), str(body.get("owned") or "")
             if st not in ("stock", "personal"):

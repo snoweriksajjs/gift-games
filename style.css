@@ -1110,6 +1110,17 @@ button.pn-line b { color: var(--link); }
 .adm-note { color: var(--hint); font-size: 13px; padding: 0 4px; line-height: 1.35; }
 .adm-lab { font-size: 13px; color: var(--hint); padding: 2px 2px 0; }
 .adm-lab b { color: var(--text); }
+.adm-note.bad { color: var(--danger); }
+.adm-note code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--fill); padding: 1px 5px; border-radius: 5px; color: var(--text); }
+.adm-btns button.danger { color: var(--danger); }
+.adm-btns button:disabled { opacity: .55; }
+.adm-check { gap: 10px; align-items: flex-start; padding-top: 12px; padding-bottom: 12px; line-height: 1.3; }
+.adm-check > i { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; background: var(--hint); }
+.adm-check.ok > i { background: var(--green); }
+.adm-check.warn > i { background: #e59a0d; }
+.adm-check.bad > i { background: var(--danger); }
+.adm-check .grow { font-size: 14px; color: var(--text); }
+.adm-check .grow b { font-weight: 600; }
 .adm-form input[type=range] { height: 28px; padding: 0; background: none; accent-color: var(--btn); }
 .adm-seg { flex-wrap: wrap; }
 .adm-seg button { height: 34px; }

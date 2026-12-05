@@ -24,7 +24,7 @@ DEFAULTS = {
     "hold_over": 50000,          # выигрыш в онлайн-режимах больше этой суммы ждёт подтверждения админа
     "transfers": True,           # передача подарков между игроками
     "transfers_day": 10,         # сколько подарков игрок может передать за сутки
-    "nft_account": "waynedeveloper",   # бизнес-аккаунт для NFT: на него игроки дарят подарки, с него идёт вывод
+    "nft_account": "waynedeveloper",   # username аккаунта подарков: ставится сам при входе во вкладке NFT
 }
 PRICES_URL = os.environ.get("PRICES_URL", "https://atlannn.github.io/telegram-gifts-floor-price/api/v1/latest.json")
 PRICES_EVERY = 3 * 3600

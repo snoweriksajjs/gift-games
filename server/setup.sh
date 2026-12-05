@@ -10,11 +10,14 @@ set -eu
 APP=/opt/duckchance
 
 apt-get update -q
-apt-get install -y -q python3 caddy git
+apt-get install -y -q python3 python3-venv caddy git
 
 id duck >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin duck
 mkdir -p "$APP"
-cp app.py "$APP/"
+cp ./*.py ../gifts.js "$APP/"
+# Telethon для аккаунта подарков (NFT): в отдельном окружении, системный Python его не трогает
+python3 -m venv "$APP/venv"
+"$APP/venv/bin/pip" install -q -r requirements.txt
 cp ../bot_poller.py "$APP/"
 chown -R duck:duck "$APP"
 
@@ -39,7 +42,7 @@ After=network-online.target
 User=duck
 WorkingDirectory=$APP
 EnvironmentFile=/etc/duckchance.env
-ExecStart=/usr/bin/python3 -I $APP/app.py
+ExecStart=$APP/venv/bin/python -I $APP/app.py
 Restart=always
 RestartSec=3
 

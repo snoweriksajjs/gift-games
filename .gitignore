@@ -4,3 +4,8 @@ payments.log
 seen_users.json
 duckchance.db*
 __pycache__/
+
+# сессия и ключи аккаунта подарков (server/nft_telethon.py)
+*.session
+*.session-journal
+nft_wallet.json

@@ -309,42 +309,122 @@
     inp.click();
   }
 
-  // ---------- настройки ----------
-  // ---------- NFT через бизнес-аккаунт: пополнение подарками и автоматический вывод (server/nft.py) ----------
+  // ---------- NFT через аккаунт подарков (Telethon): вход, проверка, пополнение и вывод (server/nft.py) ----------
   const NFT_STATE = { stock: "в запасе", personal: "личный", sending: "отправляется" };
   const DEP_STATE = { credited: "зачислен", waiting: "ждёт входа игрока", new: "зачисляется", unknown: "нет в каталоге" };
   const WD_STATE = { done: "доставлен", failed: "не прошёл", sending: "отправляется" };
+  const CHECK_ICON = { ok: "✓", warn: "!", bad: "✕" };
   const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+  let nftRelogin = false;
+  function walletHtml(d) {
+    const w = d.wallet || {}, acc = w.account, lg = w.login, ck = w.check;
+    const row = (l, v) => `<div class="row pn-row"><span class="grow">${l}</span><b>${v}</b></div>`;
+    let html = acc ? `<h4 class="adm-h">Аккаунт подарков</h4>` : "";
+    if (!w.installed) html += `<p class="adm-note bad">На сервере не установлен Telethon. Выполните на сервере: <code>pip install -r requirements.txt</code> и перезапустите службу.</p>`;
+    if (acc) {
+      html += `<section class="list">
+        <div class="row pn-row adm-nft"><span class="grow"><b>${acc.username ? "@" + esc(acc.username) : "без username"}</b><i>${esc(acc.name || "")}${acc.name ? " · " : ""}id ${acc.id}${acc.phone ? " · " + esc(acc.phone) : ""}${acc.connected ? " · вход " + when(acc.connected) : ""}</i></span></div>
+        ${row("Пополнение NFT", d.deposit ? "работает" : "выключено")}
+        ${row("Вывод в Telegram", d.withdraw ? "работает" : "выключен")}
+        ${d.balance != null ? row("Звёзды на аккаунте (комиссии за вывод)", `${STAR} ${fmt(d.balance)}`) : ""}
+        ${w.sync_error ? `<div class="row pn-row adm-check bad"><i>✕</i><span class="grow">Сверка подарков: ${esc(w.sync_error)}</span></div>` : ""}
+      </section>`;
+      html += `<h4 class="adm-h">Проверка аккаунта${w.checked_at ? " · " + when(w.checked_at) : ""}</h4>`;
+      html += ck ? `<section class="list">${ck.items.map((x) => `<div class="row pn-row adm-check ${x.level}"><i>${CHECK_ICON[x.level] || "·"}</i><span class="grow">${esc(x.text)}</span></div>`).join("")}
+          <div class="row pn-row adm-check ${ck.ok ? "ok" : "bad"}"><i>${ck.ok ? "✓" : "✕"}</i><span class="grow"><b>${ck.ok ? "Аккаунт годится для пополнений и выводов" : "Есть проблемы: исправьте пункты с ✕ и проверьте ещё раз"}</b></span></div></section>`
+        : `<p class="adm-note">Аккаунт ещё не проверяли с запуска сервера.</p>`;
+      html += `<div class="adm-btns"><button data-w="check" class="main">Проверить аккаунт</button><button data-act="nftsync">Сверить подарки</button></div>
+        <div class="adm-btns"><button data-w="relogin">${nftRelogin || lg ? "Скрыть вход" : "Сменить аккаунт"}</button><button data-w="logout" class="danger">Отключить</button></div>`;
+    }
+    if (!acc || nftRelogin || lg) html += loginHtml(w, lg);
+    return html;
+  }
+  function loginHtml(w, lg) {
+    if (lg && lg.step === "code") {
+      return `<h4 class="adm-h">Вход · шаг 2 из 2</h4><section class="list adm-form">
+        <label class="adm-lab">Код отправлен ${lg.via === "sms" ? "по SMS" : lg.via === "call" ? "звонком" : "в приложение Telegram"} на <b>${esc(lg.phone)}</b></label>
+        <input id="nwCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="12345">
+        <p class="adm-note">Не пересылайте код никому, даже себе в чат: Telegram сразу его отменит, и вход не пройдёт.</p>
+        <div class="adm-btns"><button data-w="code" class="main">Войти</button><button data-w="cancel">Отмена</button></div></section>`;
+    }
+    if (lg && lg.step === "password") {
+      return `<h4 class="adm-h">Вход · облачный пароль</h4><section class="list adm-form">
+        <label class="adm-lab">У аккаунта включена двухэтапная проверка${lg.hint ? `. Подсказка: <b>${esc(lg.hint)}</b>` : ""}</label>
+        <input id="nwPass" type="password" autocomplete="current-password" maxlength="256" placeholder="Облачный пароль">
+        <p class="adm-note">Пароль уходит в Telegram для входа и на сервере не сохраняется.</p>
+        <div class="adm-btns"><button data-w="password" class="main">Войти</button><button data-w="cancel">Отмена</button></div></section>`;
+    }
+    return `<h4 class="adm-h">${w.account ? "Подключить другой аккаунт" : "Подключить аккаунт"} · шаг 1 из 2</h4><section class="list adm-form">
+      <p class="adm-note">На этот аккаунт игроки дарят NFT-подарки (пополнение), с него сервер передаёт подарки игрокам (вывод). Нужен обычный аккаунт Telegram с username и звёздами на комиссии. api_id и api_hash выдают на <b>my.telegram.org</b> → API development tools.</p>
+      <label class="adm-lab">api_id</label><input id="nwId" inputmode="numeric" maxlength="12" value="${esc(w.api_id || "")}" placeholder="1234567">
+      <label class="adm-lab">api_hash</label><input id="nwHash" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${w.api_hash ? esc(w.api_hash) + " · пусто: оставить сохранённый" : "32 знака"}">
+      <label class="adm-lab">Телефон аккаунта</label><input id="nwPhone" type="tel" inputmode="tel" maxlength="20" placeholder="+79991234567">
+      <div class="adm-btns"><button data-w="login" class="main">Получить код</button></div></section>`;
+  }
   function nftPaint(d) {
-    const c = d.conn, acc = c && c.username ? "@" + c.username : "@" + (d.account || "");
-    const rights = Object.entries(d.rights).map(([k, v]) => `<div class="row pn-row"><span class="grow">${esc(v)}</span><b>${c && c.rights && c.rights[k] ? "есть" : "нет"}</b></div>`).join("");
-    const status = !c ? "Бизнес-аккаунт ещё не подключал бота"
-      : !c.allowed ? `Подключился ${esc(acc)}, но это не аккаунт из настройки ниже: подключение не используется`
-      : !c.enabled ? `${esc(acc)} отключил бота` : `Подключён ${esc(acc)}`;
-    body().innerHTML = `<h4 class="adm-h">Бизнес-аккаунт</h4>
-      <section class="list"><div class="row pn-row"><span class="grow">${status}</span></div>${rights}
-        ${d.balance != null ? `<div class="row pn-row"><span class="grow">Звёзды на аккаунте (платит комиссии за вывод)</span><b>${STAR} ${fmt(d.balance)}</b></div>` : ""}
-        <div class="row pn-row"><span class="grow">Пополнение NFT</span><b>${d.deposit ? "работает" : "выключено"}</b></div>
-        <div class="row pn-row"><span class="grow">Вывод в Telegram</span><b>${d.withdraw ? "работает" : "выключен"}</b></div></section>
-      <p class="adm-note">Как подключить: 1) в @BotFather у бота включите Bot Settings → Business Mode; 2) на аккаунте ${esc("@" + (d.account || ""))} (нужен Telegram Premium) откройте Настройки → Telegram для бизнеса → Чат-боты, добавьте бота и дайте права «Подарки и звёзды»: просмотр, передача подарков, перевод звёзд. Подарки, которые были на аккаунте до первого подключения, считаются личными и не выдаются игрокам. На аккаунте должны быть звёзды: из них Telegram берёт комиссию за передачу, игрок возмещает её из игрового баланса.</p>
-      <div class="adm-btns"><button data-act="nftsync" class="main">Сверить подарки сейчас</button></div>
+    body().innerHTML = walletHtml(d) + `
       <h4 class="adm-h">Подарки на аккаунте · в запасе ${d.counts.stock || 0}, личных ${d.counts.personal || 0}, выведено ${d.counts.out || 0}</h4>
       <section class="list">${d.stock.length ? d.stock.map((s) => `<div class="row pn-row adm-nft">
           <span class="grow"><b>${esc(s.title)}</b><i>${s.gift && byId[s.gift] ? esc(byId[s.gift].model + " · " + byId[s.gift].backdrop) + " · " + STAR + " " + fmt(s.price || 0) : "нет в каталоге"}${s.inv ? " · закреплён за игроком" : ""}${s.movable ? "" : " · нельзя передать"}${s.fee ? ` · комиссия ${fmt(s.fee)}` : ""}</i></span>
           ${s.state === "sending" || s.inv ? `<em>${NFT_STATE[s.state] || s.state}</em>` : `<button class="mini-btn ${s.state === "stock" ? "" : "ghost"}" data-nft="${esc(s.owned)}" data-to="${s.state === "stock" ? "personal" : "stock"}">${s.state === "stock" ? "В запасе" : "Личный"}</button>`}</div>`).join("")
         : `<div class="row pn-row"><span class="grow">Пока пусто</span></div>`}</section>
-      <p class="adm-note">«В запасе»: подарок могут выиграть и вывести игроки. «Личный»: не трогаем. Нажмите, чтобы переключить.</p>
+      <p class="adm-note">Подарки, которые лежали на аккаунте до первой сверки, считаются личными и игрокам не выдаются. «В запасе»: подарок могут выиграть и вывести игроки. Нажмите, чтобы переключить.</p>
       <h4 class="adm-h">Пополнения</h4>
       <section class="list">${d.deposits.length ? d.deposits.map((x) => `<div class="row pn-row adm-nft"><span class="grow">${esc(x.title)}<i>от id ${x.sender || "скрыт"} · ${when(x.sent)}</i></span><em>${DEP_STATE[x.deposit] || esc(x.deposit)}</em></div>`).join("") : `<div class="row pn-row"><span class="grow">Пока не было</span></div>`}</section>
       <h4 class="adm-h">Выводы</h4>
       <section class="list">${d.withdrawals.length ? d.withdrawals.map((x) => `<div class="row pn-row adm-nft"><span class="grow">${x.gift && byId[x.gift] ? esc(byId[x.gift].gift) : "Подарок"} → id ${x.user}<i>${when(x.created)}${x.fee ? ` · комиссия ${fmt(x.fee)}` : ""}${x.error ? " · " + esc(x.error) : ""}</i></span><em>${WD_STATE[x.status] || esc(x.status)}</em></div>`).join("") : `<div class="row pn-row"><span class="grow">Пока не было</span></div>`}</section>`;
+    const focus = $("#nwCode") || $("#nwPass");
+    if (focus) focus.focus();
+    let busy = false;
+    const wallet = async (btn, act, data, done) => {
+      if (busy) return;
+      busy = true; btn.disabled = true; const label = btn.textContent; btn.textContent = "Подождите…";
+      try {
+        const r = await api("POST", `/api/nft/admin/wallet/${act}`, data || {});
+        if (act !== "check" && act !== "cancel") nftRelogin = false;
+        nftPaint(r); if (done) done(r);
+      } catch (er) {
+        btn.disabled = false; btn.textContent = label;
+        toast(er && er.status === 429 ? "Слишком много попыток, подождите" : er && er.message && er.message !== "error" ? er.message : "Не получилось, попробуйте ещё раз");
+        if (act === "code" || act === "password") {      // вход могли сбросить: показать актуальный шаг
+          try { const v = await api("GET", "/api/nft/admin"); if (!v.wallet.login || v.wallet.login.step !== act) nftPaint(v); } catch {}
+        }
+      } finally { busy = false; }
+    };
     body().onclick = async (e) => {
-      if (e.target.closest('[data-act="nftsync"]')) {
+      const sy = e.target.closest('[data-act="nftsync"]');
+      if (sy) {
         try { nftPaint(await api("POST", "/api/nft/admin/sync", {})); hap.win(); toast("Подарки сверены"); } catch (er) { toast(er && er.message && er.message.startsWith("telegram") ? "Telegram ответил ошибкой: " + er.message.slice(9) : "Не получилось сверить"); }
+        return;
+      }
+      const wb = e.target.closest("[data-w]");
+      if (wb) {
+        const act = wb.dataset.w;
+        if (act === "relogin") { nftRelogin = !nftRelogin; hap.select && hap.select(); return nftPaint(d); }
+        if (act === "login") {
+          const api_id = $("#nwId").value.trim(), api_hash = $("#nwHash").value.trim(), phone = $("#nwPhone").value.trim();
+          if (!/^\d{5,12}$/.test(api_id)) return toast("api_id: число с my.telegram.org");
+          if (api_hash && !/^[0-9a-fA-F]{32}$/.test(api_hash)) return toast("api_hash: 32 знака с my.telegram.org");
+          if (phone.replace(/\D/g, "").length < 7) return toast("Введите номер полностью, с кодом страны");
+          return wallet(wb, "login", { api_id, api_hash, phone }, () => toast("Код отправлен"));
+        }
+        if (act === "code") { const code = $("#nwCode").value.replace(/\D/g, ""); if (code.length < 4) return toast("Введите код из Telegram"); return wallet(wb, "code", { code }, (r) => { if (!r.wallet.login) { hap.win(); toast(r.wallet.check && r.wallet.check.ok ? "Аккаунт подключён и проверен" : "Аккаунт подключён, но проверка нашла проблемы"); } }); }
+        if (act === "password") { const password = $("#nwPass").value; if (!password) return toast("Введите облачный пароль"); return wallet(wb, "password", { password }, (r) => { hap.win(); toast(r.wallet.check && r.wallet.check.ok ? "Аккаунт подключён и проверен" : "Аккаунт подключён, но проверка нашла проблемы"); }); }
+        if (act === "check") return wallet(wb, "check", {}, (r) => { const ok = r.wallet.check && r.wallet.check.ok; ok ? hap.win() : hap.soft(); toast(ok ? "Аккаунт в порядке" : "Проверка нашла проблемы"); });
+        if (act === "cancel") return wallet(wb, "cancel");
+        if (act === "logout") {
+          if (!confirm("Отключить аккаунт подарков? Сессия закроется, пополнение и вывод NFT остановятся. Подарки на складе останутся в базе.")) return;
+          return wallet(wb, "logout", {}, () => toast("Аккаунт отключён"));
+        }
         return;
       }
       const b = e.target.closest("[data-nft]");
       if (b) { try { nftPaint(await api("POST", "/api/nft/admin/state", { owned: b.dataset.nft, state: b.dataset.to })); hap.select && hap.select(); } catch (er) { toast("Этот подарок сейчас нельзя переключить"); } }
+    };
+    body().onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      const btn = e.target.closest(".adm-form") && e.target.closest(".adm-form").querySelector("button.main");
+      if (btn) { e.preventDefault(); btn.click(); }
     };
   }
   async function nft() {
@@ -352,6 +432,7 @@
     try { nftPaint(await api("GET", "/api/nft/admin")); } catch (e) { fail(e); }
   }
 
+  // ---------- настройки ----------
   async function settings() {
     loading();
     let s;
@@ -382,8 +463,7 @@
       </section>
       <section class="list adm-form">
         <label class="adm-lab">Текст на экране техработ</label><input id="asMaint" value="${esc(s.maint_text)}" maxlength="200">
-        <label class="adm-lab">Надпись на кнопке вывода (пока вывод через бизнес-аккаунт не подключён)</label><input id="asWd" value="${esc(s.withdraw_note)}" maxlength="200">
-        <label class="adm-lab">Бизнес-аккаунт для NFT (на него дарят подарки, с него идёт вывод)</label><input id="asNftAcc" value="${esc(s.nft_account || "")}" maxlength="33" placeholder="waynedeveloper" autocapitalize="off" spellcheck="false">
+        <label class="adm-lab">Надпись на кнопке вывода (пока аккаунт подарков не подключён)</label><input id="asWd" value="${esc(s.withdraw_note)}" maxlength="200">
         <label class="adm-lab">Бонус за приглашённого друга, звёзд</label><input id="asRef" type="number" inputmode="numeric" value="${s.ref_bonus}">
         <label class="adm-lab">Максимальная ставка в Краше и на Арене, звёзд</label><input id="asMaxBet" type="number" inputmode="numeric" value="${s.max_bet || 100000}">
         <label class="adm-lab">Онлайн-выигрыш больше этой суммы ждёт вашей проверки, звёзд</label><input id="asHold" type="number" inputmode="numeric" value="${s.hold_over || 50000}">
@@ -404,7 +484,7 @@
       const flags = {};
       all("[data-k]", body()).forEach((i) => (flags[i.dataset.k] = i.checked));
       try {
-        await api("POST", "/api/admin/settings", { rtp: Number($("#asRtp").value) / 100, modes, ...flags, star_usd: Number($("#asStar").value) || 0.015, maint_text: $("#asMaint").value, withdraw_note: $("#asWd").value, nft_account: $("#asNftAcc").value.replace(/^@/, ""), ref_bonus: Number($("#asRef").value) || 0,
+        await api("POST", "/api/admin/settings", { rtp: Number($("#asRtp").value) / 100, modes, ...flags, star_usd: Number($("#asStar").value) || 0.015, maint_text: $("#asMaint").value, withdraw_note: $("#asWd").value, ref_bonus: Number($("#asRef").value) || 0,
           max_bet: Number($("#asMaxBet").value) || 100000, hold_over: Number($("#asHold").value) || 50000, transfers_day: Number($("#asTrDay").value) || 0 });
         hap.win(); toast("Настройки сохранены");
       } catch (er) { fail(er); }

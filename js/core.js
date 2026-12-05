@@ -828,7 +828,7 @@
     });
   }
   $("#amounts").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) buyStars(Number(b.dataset.a)); });
-  // ---------- NFT через бизнес-аккаунт: пополнение подарком и вывод в Telegram (server/nft.py) ----------
+  // ---------- NFT через аккаунт подарков (Telethon): пополнение подарком и вывод в Telegram (server/nft.py) ----------
   const nftCfg = () => (App.live && App.live.nft) || null;
   const nftAcc = () => "@" + ((nftCfg() && nftCfg().account) || "waynedeveloper");
   const openTgLink = (u) => { if (inTg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, "_blank"); };
