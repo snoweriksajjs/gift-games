@@ -8,7 +8,32 @@
   const X_BANDS = { "1.5": [1, 1.75], 2: [1.75, 2.5], 3: [2.5, 4], 5: [4, 7.5], 10: [7.5, 15], 20: [15, Infinity] };
   const shortPct = (c) => (c >= 0.1 ? Math.round(c * 100) : (Math.round(c * 1000) / 10)).toString().replace(".", ",") + "%";
 
-  const chanceFor = (v, price) => Math.min(MAX_CHANCE, (v / price) * A.rtp("classic"));
+  // Страйк (как в server/bank.py): в 10% оборотов в зоне шанса сектор с уткой. Попали — ×1 (подарок вдвое дороже цели),
+  // дальше каждый оборот с шансом 40% удваивает ещё раз, промах — забираете последний. Ожидаемая стоимость страйка
+  // вычитается из обычного шанса, поэтому отдача апгрейда та же.
+  const STRIKE = { show: 0.1, p: 0.4, max: 8, wMin: 0.01, wMax: 0.05, minChance: 0.03 };
+  let topPrice = 0;
+  const maxPrice = () => { if (!topPrice && A.Cat) { const K = A.Cat.sorted(); topPrice = Math.floor(K[K.length - 1] / 1e6); } return topPrice; };
+  const strikeKmax = (price) => { let k = 0; while (k < STRIKE.max && price * 2 ** (k + 1) <= maxPrice()) k++; return k; };
+  const strikeMult = (kmax) => {
+    if (kmax < 1) return 1;
+    let ev = 0;
+    for (let k = 1; k < kmax; k++) ev += STRIKE.p ** (k - 1) * (1 - STRIKE.p) * 2 ** k;
+    return ev + STRIKE.p ** (kmax - 1) * 2 ** kmax;
+  };
+  const strikeChance = (base, price) => {
+    const kmax = strikeKmax(price);
+    if (kmax < 1 || base < STRIKE.minChance) return base;
+    const extra = STRIKE.show * (strikeMult(kmax) - 1);
+    let ch = base;
+    for (let i = 0; i < 30; i++) {
+      const wm = Math.min(STRIKE.wMax, ch * 0.5), ew = wm >= STRIKE.wMin ? (STRIKE.wMin + wm) / 2 : 0;
+      ch = Math.max(base * 0.5, base - extra * ew);
+    }
+    return ch;
+  };
+  const baseChance = (v, price) => Math.min(MAX_CHANCE, (v / price) * A.rtp("classic"));
+  const chanceFor = (v, price) => strikeChance(baseChance(v, price), price);
   const chance = () => {
     const v = A.stakeValue();
     if (!target || v <= 0) return 0;
@@ -56,10 +81,11 @@
     $("#multVal").textContent = t && v ? xf(t.price / v) : "—";
     $("#winVal").innerHTML = t && v && t.price > v ? `+${fmtS(t.price - v)} ${STAR}` : "—";
     if (!keepResult) {
+      dial.setBonus(null); dial.setStrike(false);
       dial.setZone(ch); dial.setChance(ch); dial.setGift(t || null); dial.mark(null);
       dial.setText(null, t ? "шанс" : "Выберите цель");
     }
-    const ok = t && v > 0 && t.price > v && ch >= MIN_CHANCE;
+    const ok = t && v > 0 && t.price > v && baseChance(v, t.price) >= MIN_CHANCE;
     A.setCta({
       html: spinning ? "Крутится" : ok ? `Апгрейд за ${STAR}${fmt(v)}` : !v ? "Выберите ставку" : !t ? "Выберите подарок-цель" : t.price <= v ? "Выберите цель дороже ставки" : "Цель слишком дорогая: шанс меньше 1%",
       disabled: !ok || spinning, fn: act,
@@ -79,13 +105,18 @@
       A.toast(A.moneyErr(e)); if (A.syncWallet) A.syncWallet(); return render();
     }
     A.spendLocal(body);
-    const round = r.round, ch = r.chance, win = r.win, bet = r.bet;
+    const round = r.round, ch = r.chance, win = r.win, bet = r.bet, st = r.strike;
     const entry = { mode: "classic", win, bet, id: tgt.id, mult: tgt.price / bet, ...round,
-      text: `Апгрейд, шанс ${pct(ch)}. Для выигрыша нужно число меньше ${(ch * 100).toFixed(3).replace(".", ",")}` };
+      text: `Апгрейд, шанс ${pct(ch)}. Для выигрыша нужно число меньше ${(ch * 100).toFixed(3).replace(".", ",")}` +
+        (r.bonus ? `. Сектор страйка: от ${(r.bonus.from * 100).toFixed(3).replace(".", ",")} до ${(r.bonus.to * 100).toFixed(3).replace(".", ",")}` : "") +
+        (st ? `. Страйк ×${st.mult}` : "") };
     A.log(entry, true);
     dial.setZone(ch); dial.setText(null, "крутится");
+    dial.setStrike(false); dial.setBonus(r.bonus || null, ch);
+    if (r.bonus) A.hap.coin();
     window.scrollTo({ top: 0, behavior: "smooth" });
     await dial.spin(round.roll, ch);
+    if (st) return strikeRun(r, tgt, entry);
 
     dial.mark(win ? "win" : "lose");
     dial.setText(null, win ? "ваш" : "мимо");
@@ -99,6 +130,45 @@
     } else {
       A.showMiss("Не выпало", `−${fmt(bet)} ${STAR}`);
     }
+    A.renderStake(); render(true);
+  }
+
+  // Страйк: «СТРИК», круг фиолетовый, каждый удачный оборот удваивает приз, промах — забираете последний
+  const wait = (ms) => new Promise((res) => setTimeout(res, A.state().fast === 2 ? Math.min(ms, 150) : ms));
+  async function strikeRun(r, tgt, entry) {
+    const st = r.strike, base = st.base;
+    const giftAt = (k) => A.Cat.best ? A.Cat.best(base * 2 ** k) : null;
+    const show = (k, label) => {
+      const g = giftAt(k);
+      dial.setText(`×${k}`, label);
+      if (g) { dial.setGift(g); $("#outBody").innerHTML = `<span class="pile">${A.chip(g)}</span>`; $("#outSum").textContent = fmtS(g.price); }
+      $("#multVal").textContent = xf((base * 2 ** k) / r.bet);
+      $("#winVal").innerHTML = `+${fmtS(base * 2 ** k - r.bet)} ${STAR}`;
+    };
+    dial.mark("win"); A.hap.win();
+    dial.setText("СТРИК", "попали в утку!");
+    dial.root.classList.add("strike-hit");
+    await wait(1100);
+    dial.root.classList.remove("strike-hit");
+    dial.setBonus(null); dial.setStrike(true); dial.mark(null);
+    let k = 1;
+    show(k, "подарок вдвое дороже");
+    await wait(900);
+    for (const s of st.steps) {
+      dial.setZone(st.chance); dial.setText(`×${k}`, "крутится");
+      await dial.spin(s.round.roll, st.chance, { turns: 4, dur: A.state().fast ? 1200 : 2600 });
+      if (s.win) { k++; A.hap.coin(); dial.root.classList.add("strike-hit"); show(k, "ещё удвоение!"); await wait(700); dial.root.classList.remove("strike-hit"); }
+      else { dial.mark("lose"); dial.setText(`×${k}`, "стрик закончился"); await wait(700); }
+    }
+    spinning = false; A.busy = false;
+    $("#mode-classic .stake-slot").classList.remove("loading");
+    dial.setStrike(false); dial.mark("win"); dial.setText("Победа", `страйк ×${k}`);
+    A.applyServer(r.state);
+    A.logShow(entry);
+    const g = st.prize.gift && A.byId[st.prize.gift];
+    target = null; gotId = g ? g.id : null; activePreset = null;
+    A.confetti && A.confetti(["#9b5cff", "#ffc531", "#ffffff", "#5ab8ff"], 140);
+    A.showPrize({ gift: g || null, uid: st.prize.uid, stars: st.prize.stars, sub: `Страйк ×${k} · ${xf((base * 2 ** k) / r.bet)}` });
     A.renderStake(); render(true);
   }
 

@@ -98,7 +98,19 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .dial { position: relative; width: min(300px, 78vw); aspect-ratio: 1; margin: 0 auto; }
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .track { fill: none; stroke: var(--fill); stroke-width: 22; }
-.zone { fill: none; stroke: var(--green); stroke-width: 22; transition: opacity .3s; }
+.zone { fill: none; stroke: var(--green); stroke-width: 22; transition: opacity .3s, stroke .4s; }
+.bonus { fill: none; stroke: #ffc531; stroke-width: 22; filter: drop-shadow(0 0 6px rgba(255, 197, 49, .8)); }
+.bonus-duck { position: absolute; width: 21%; height: 21%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .35)); animation: bonusIn .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.bonus-duck[hidden] { display: none; }
+@keyframes bonusIn { from { transform: translate(-50%, -50%) scale(0); } to { transform: translate(-50%, -50%) scale(1); } }
+.dial.strike .zone { stroke: #9b5cff; }
+.dial.strike .track { stroke: color-mix(in srgb, #9b5cff 22%, var(--fill)); }
+.dial.strike .face { box-shadow: 0 0 0 3px #9b5cff, 0 0 28px rgba(155, 92, 255, .55); }
+.dial.strike .thumb i { background: #9b5cff; }
+.dial.strike .chance { color: #fff; text-shadow: 0 2px 10px rgba(155, 92, 255, .9); }
+.dial.strike-hit .face { animation: strikeHit .7s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes strikeHit { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
 
 .face {
   --c1: var(--fill); --c2: var(--fill);

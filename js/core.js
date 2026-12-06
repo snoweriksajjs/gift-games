@@ -360,11 +360,12 @@
       this.root = root; this.angle = 0; this.shown = 0; this.token = 0; this.anim = null; this.giftId = null;
       root.classList.add("dial");
       root.innerHTML = `
-        <svg class="ring" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="172" class="track"/><path class="zone" d=""/></svg>
+        <svg class="ring" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="172" class="track"/><path class="zone" d=""/><path class="bonus" d=""/></svg>
+        <span class="bonus-duck duck" data-duck="presents" hidden></span>
         <button class="face" aria-label="Проиграть анимацию подарка"><i class="pat spin"></i><span class="face-art" aria-hidden="true"></span>
           <span class="face-read"><span class="chance" aria-live="polite"></span><span class="chance-label"></span></span></button>
         <div class="orbit" aria-hidden="true"><div class="tail"></div><div class="thumb"><i></i></div></div>`;
-      this.zone = $(".zone", root); this.face = $(".face", root); this.art = $(".face-art", root);
+      this.zone = $(".zone", root); this.bonus = $(".bonus", root); this.bonusDuck = $(".bonus-duck", root); this.face = $(".face", root); this.art = $(".face-art", root);
       this.chanceEl = $(".chance", root); this.labelEl = $(".chance-label", root); this.orbit = $(".orbit", root);
       this.face.addEventListener("click", () => { if (this.anim && !App.busy) this.anim.goToAndPlay(0, true); });
       this.setPointer(0);
@@ -379,6 +380,17 @@
       }
       this.zone.setAttribute("d", d);
     }
+    // сектор страйка: дуга внутри зоны шанса (по числам раунда from..to) и утка с подарками на ней
+    setBonus(b, ch) {
+      if (!b) { this.bonus.setAttribute("d", ""); this.bonusDuck.hidden = true; this.root.classList.remove("has-bonus"); return; }
+      const a0 = Dial.landing(b.from, ch), a1 = Dial.landing(b.to, ch), [sx, sy] = polar(a0, R), [ex, ey] = polar(a1, R);
+      this.bonus.setAttribute("d", `M${sx.toFixed(2)} ${sy.toFixed(2)} A${R} ${R} 0 0 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`);
+      const [mx, my] = polar((a0 + a1) / 2, R);
+      Object.assign(this.bonusDuck.style, { left: `${(mx / 4).toFixed(2)}%`, top: `${(my / 4).toFixed(2)}%` });
+      setDuck(this.bonusDuck, "presents"); this.bonusDuck.hidden = false; this.root.classList.add("has-bonus");
+      playDuck(this.bonusDuck, true);
+    }
+    setStrike(on) { this.root.classList.toggle("strike", !!on); }
     setPointer(deg) { this.orbit.style.transform = `rotate(${deg.toFixed(3)}deg)`; }
     setChance(ch) { tween(this.shown, ch, 280, (x) => (this.chanceEl.textContent = pct(x))); this.shown = ch; }
     setText(big, label) { if (big !== null) this.chanceEl.textContent = big; this.labelEl.textContent = label; }
@@ -1126,7 +1138,7 @@
   // правила режима: показываем сверху, пока игрок не сыграл в этом режиме хотя бы раз
   function ruleText(name) {
     const pc = (x) => Math.max(0, Math.round(x * 100)) + "%";
-    if (name === "classic") return "Поставьте звёзды или подарки и выберите подарок дороже ставки. Шанс виден на круге: остановится бегунок в зелёной зоне, и подарок ваш. Нет, и ставка сгорает.";
+    if (name === "classic") return "Поставьте звёзды или подарки и выберите подарок дороже ставки. Шанс виден на круге: остановится бегунок в зелёной зоне, и подарок ваш. Нет, и ставка сгорает. Иногда в зоне появляется утка с подарками: попадёте в неё — страйк, каждый удачный оборот удваивает подарок.";
     if (name === "streak") return "Одна ставка, круг крутится сам до первого промаха. Каждая победа удваивает приз, максимум 10 побед (×1024). Промах с первого раза сжигает ставку.";
     if (name === "contract") {
       const mo = modes.contract && modes.contract.multOf; let lo = 0, hi = 1;
@@ -1183,7 +1195,7 @@
     { id: "spins10", duck: "game", title: "Сыграть 10 раз", reward: 150, goal: 10, get: () => state.stats.spins },
     { id: "wins3", duck: "cool", title: "Выиграть 3 раза", reward: 200, goal: 3, get: () => state.stats.wins },
     { id: "low", duck: "mind", title: "Выиграть апгрейд с шансом ниже 25%", reward: 300, goal: 1, get: () => state.stats.lowWins },
-    { id: "streak3", duck: "fire", title: "Серия из 3 побед", reward: 300, goal: 3, get: () => state.stats.bestStreak },
+    { id: "streak3", duck: "fire", title: "Страйк ×3 в апгрейде", reward: 300, goal: 3, get: () => state.stats.bestStreak },
     { id: "crash3", duck: "rocket", title: "Забрать краш на ×3", reward: 250, goal: 1, get: () => (state.stats.bestCrash >= 3 ? 1 : 0) },
     { id: "contract", duck: "wizard", title: "Подписать контракт", reward: 150, goal: 1, get: () => state.stats.contracts },
     { id: "arena", duck: "ball", title: "Победить на арене", reward: 250, goal: 1, get: () => state.stats.arenaWins },

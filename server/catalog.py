@@ -142,6 +142,12 @@ def best(value):
     return get(f"c{top[1]}.{top[2]}.{top[3]}") if top else None
 
 
+def max_price():
+    """Цена самого дорогого подарка в каталоге (потолок для страйка в апгрейде)."""
+    _prep()
+    return max(max(1, math.floor(floors[ci] * _sorted[ci][0][-1] + 0.5)) for ci in range(len(D["cols"])))
+
+
 def top_of(ci):
     """Самый дорогой подарок коллекции."""
     c = D["cols"][ci]

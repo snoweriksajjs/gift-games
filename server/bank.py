@@ -10,13 +10,21 @@
 
 Старые игроки один раз переносят состояние с телефона (решение владельца: всё как есть).
 """
-import hashlib, hmac, json, math, secrets, sys, time
+import hashlib, hmac, json, math, os, secrets, sys, time
 
 import catalog
 
 G = {}
 MAX_CHANCE, MIN_CHANCE = 0.8, 0.01          # Апгрейд
 STREAK_MAX = 10                             # Серия: не больше 10 побед (×1024)
+# Страйк в апгрейде: в 10% оборотов в зоне шанса появляется сектор с уткой (1–5% круга). Стрелка в нём — выигрыш и страйк:
+# сразу ×1 (подарок вдвое дороже цели), дальше каждый удачный оборот с шансом 40% удваивает ещё раз, промах — забираете
+# последний. Не больше ×8 и не дороже самого дорогого подарка. Ожидаемую стоимость страйка вычитаем из обычного шанса,
+# поэтому отдача (RTP) апгрейда не меняется. Та же формула в js/modes/classic.js.
+STRIKE_SHOW, STRIKE_P, STRIKE_MAX = 0.10, 0.40, 8
+STRIKE_W_MIN, STRIKE_W_MAX = 0.01, 0.05
+STRIKE_TEST = os.environ.get("STRIKE_TEST") == "1"   # проверка анимации, работает только вместе с DEV=1
+STRIKE_MIN_CHANCE = 0.03                    # при шансе ниже 3% сектора нет: он не помещается в зону
 LO, HI = 0.3, 3                             # Контракт и платное яйцо: множитель от ×0,3 до ×3
 EGG_TIERS = {"common": 250, "rare": 1000, "epic": 5000, "legend": 25000}
 STAKE_PLANS = {7: 0.005, 14: 0.012, 30: 0.03}
@@ -229,7 +237,8 @@ def next_round(uid):
     f = fair_row(uid)
     h = hmac.new(f["server_seed"].encode(), f"{f['client_seed']}:{f['nonce']}".encode(), hashlib.sha256).hexdigest()
     rnd = {"serverSeed": f["server_seed"], "hash": hashlib.sha256(f["server_seed"].encode()).hexdigest(),
-           "clientSeed": f["client_seed"], "nonce": f["nonce"], "roll": int(h[:8], 16) / 4294967296}
+           "clientSeed": f["client_seed"], "nonce": f["nonce"], "roll": int(h[:8], 16) / 4294967296,
+           "extra": [int(h[8:16], 16) / 4294967296, int(h[16:24], 16) / 4294967296]}   # для сектора страйка в апгрейде
     ex("UPDATE fair SET server_seed=?, nonce=nonce+1 WHERE user=?", secrets.token_hex(32), uid)
     return rnd
 
@@ -251,6 +260,41 @@ def streak_chance(H):
     return lo
 
 
+def strike_kmax(price):
+    """Сколько удвоений возможно: не больше STRIKE_MAX и не дороже самого дорогого подарка."""
+    top = catalog.max_price()
+    k = 0
+    while k < STRIKE_MAX and price * 2 ** (k + 1) <= top:
+        k += 1
+    return k
+
+
+def strike_mult(kmax):
+    """Средний множитель приза при страйке (от цены цели)."""
+    if kmax < 1:
+        return 1.0
+    ev = sum(STRIKE_P ** (k - 1) * (1 - STRIKE_P) * 2 ** k for k in range(1, kmax))
+    return ev + STRIKE_P ** (kmax - 1) * 2 ** kmax
+
+
+def strike_width_max(ch):
+    return min(STRIKE_W_MAX, ch * 0.5)
+
+
+def classic_chance(base, price):
+    """Шанс апгрейда с поправкой на страйк: средняя отдача та же, что без него."""
+    kmax = strike_kmax(price)
+    if kmax < 1 or base < STRIKE_MIN_CHANCE:
+        return base
+    extra = STRIKE_SHOW * (strike_mult(kmax) - 1)
+    ch = base
+    for _ in range(30):
+        wm = strike_width_max(ch)
+        ew = (STRIKE_W_MIN + wm) / 2 if wm >= STRIKE_W_MIN else 0
+        ch = max(base * 0.5, base - extra * ew)
+    return ch
+
+
 # ---------- режимы ----------
 def play_classic(uid, body):
     t = catalog.get(body.get("target"))
@@ -259,12 +303,34 @@ def play_classic(uid, body):
     value = take_stake(uid, body)
     if t["price"] <= value:
         raise err(400, "target too cheap")
-    ch = min(MAX_CHANCE, value / t["price"] * rtp(uid, "classic"))
-    if ch < MIN_CHANCE:
+    base = min(MAX_CHANCE, value / t["price"] * rtp(uid, "classic"))
+    if base < MIN_CHANCE:
         raise err(400, "chance too low")
+    ch = classic_chance(base, t["price"])
     rnd = next_round(uid)
+    if STRIKE_TEST and G.get("DEV"):          # только на своём компьютере: страйк в каждом раунде, чтобы проверить анимацию
+        rnd["extra"][0], rnd["roll"] = 0.0, ch / 2
     win = rnd["roll"] < ch
     out = {"round": rnd, "chance": ch, "win": win, "bet": value}
+    # сектор страйка: появится ли и какой ширины, решают следующие числа того же раунда (их тоже можно проверить)
+    kmax, wm = strike_kmax(t["price"]), strike_width_max(ch)
+    if kmax >= 1 and base >= STRIKE_MIN_CHANCE and rnd["extra"][0] < STRIKE_SHOW:
+        w = STRIKE_W_MIN + (wm - STRIKE_W_MIN) * rnd["extra"][1]
+        b0 = ch / 2 - w / 2                                   # внизу, посередине зоны шанса
+        out["bonus"] = {"from": b0, "to": b0 + w}
+        if b0 <= rnd["roll"] < b0 + w:
+            k, steps = 1, []
+            while k < kmax:
+                r = next_round(uid)
+                ok = r["roll"] < STRIKE_P
+                steps.append({"round": r, "win": ok})
+                if not ok:
+                    break
+                k += 1
+            prize = pay(uid, t["price"] * 2 ** k, f"страйк ×{k}")
+            bump(uid, wins=1, bestStreak=k, **({"lowWins": 1} if ch < 0.25 else {}))
+            out["strike"] = {"chance": STRIKE_P, "mult": k, "steps": steps, "prize": prize, "base": t["price"]}
+            return out
     if win:
         out["uid"] = add_gift(uid, t["id"], "апгрейд")
         if sys.modules.get("nft"):
