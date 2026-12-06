@@ -99,9 +99,9 @@ b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .track { fill: none; stroke: var(--fill); stroke-width: 22; }
 .zone { fill: none; stroke: var(--green); stroke-width: 22; transition: opacity .3s, stroke .4s; }
-.bonus { fill: none; stroke: #ffc531; stroke-width: 30; filter: drop-shadow(0 0 6px rgba(255, 197, 49, .8)); }
+.bonus { fill: none; stroke: #ffc531; stroke-width: 30; }
 .dial .bonus-duck { position: absolute; width: 22%; height: 22%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .35)); animation: bonusIn .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+  animation: bonusIn .4s ease-out both; }
 .dial .bonus-duck[hidden] { display: none; }
 @keyframes bonusIn { from { transform: translate(-50%, -50%) scale(0); } to { transform: translate(-50%, -50%) scale(1); } }
 .dial.strike .zone { stroke: #9b5cff; }

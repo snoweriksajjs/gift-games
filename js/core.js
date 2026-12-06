@@ -387,8 +387,7 @@
       this.bonus.setAttribute("d", `M${sx.toFixed(2)} ${sy.toFixed(2)} A${R} ${R} 0 0 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`);
       const [mx, my] = polar((a0 + a1) / 2, R - 20);       // чуть внутрь кольца, чтобы утка не вылезала за круг
       Object.assign(this.bonusDuck.style, { left: `${(mx / 4).toFixed(2)}%`, top: `${(my / 4).toFixed(2)}%` });
-      setDuck(this.bonusDuck, "presents"); this.bonusDuck.hidden = false; this.root.classList.add("has-bonus");
-      playDuck(this.bonusDuck, true);
+      setDuck(this.bonusDuck, "presents"); this.bonusDuck.hidden = false; this.root.classList.add("has-bonus");   // статичная картинка: анимация тормозила вращение
     }
     setStrike(on) { this.root.classList.toggle("strike", !!on); }
     setPointer(deg) { this.orbit.style.transform = `rotate(${deg.toFixed(3)}deg)`; }
