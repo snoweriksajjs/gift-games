@@ -11,7 +11,7 @@
   // Страйк (как в server/bank.py): в 10% оборотов в зоне шанса сектор с уткой. Попали — ×1 (подарок вдвое дороже цели),
   // дальше каждый оборот с шансом 40% удваивает ещё раз, промах — забираете последний. Ожидаемая стоимость страйка
   // вычитается из обычного шанса, поэтому отдача апгрейда та же.
-  const STRIKE = { show: 0.1, p: 0.4, max: 8, wMin: 0.01, wMax: 0.05, minChance: 0.03 };
+  const STRIKE = { show: 0.1, p: 0.4, max: 8, wMin: 0.03, wMax: 0.08, minChance: 0.08 };
   let topPrice = 0;
   const maxPrice = () => { if (!topPrice && A.Cat) { const K = A.Cat.sorted(); topPrice = Math.floor(K[K.length - 1] / 1e6); } return topPrice; };
   const strikeKmax = (price) => { let k = 0; while (k < STRIKE.max && price * 2 ** (k + 1) <= maxPrice()) k++; return k; };
