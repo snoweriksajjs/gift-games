@@ -14,7 +14,7 @@
 
 Только стандартная библиотека Python 3.9+.
 """
-import base64, hashlib, hmac, json, os, re, sqlite3, sys, threading, time, urllib.parse, urllib.request
+import base64, hashlib, hmac, json, os, re, shutil, sqlite3, sys, threading, time, urllib.parse, urllib.request
 
 
 MONEY = re.compile(r"^/api/(w/|grants/claim|gift/(send|claim)|crash/bet|arena/(join|leave)|promo$|task/check)")
@@ -37,7 +37,7 @@ DEV = os.environ.get("DEV") == "1"
 SITE = os.environ.get("SITE", "https://snoweriksajjs.github.io/gift-games/")
 VER = os.environ.get("APP_VER", "29")
 BOT_NAME = os.environ.get("BOT_NAME", "DuckChanceApp")
-AUTH_TTL = 7 * 86400          # сколько живёт подпись initData
+AUTH_TTL = 2 * 86400          # сколько живёт подпись initData
 GIFT_ID = re.compile(r"^(g\d{1,4}|c\d{1,3}\.\d{1,3}\.\d{1,3})$")   # старый номер или «коллекция.модель.фон»
 HEX = re.compile(r"^#[0-9a-fA-F]{3,8}$")
 SYM = re.compile(r"^https://cdn\.changes\.tg/[^\"'()\s]{1,200}$")
@@ -45,6 +45,8 @@ HANDLE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{3,23}$")
 MEDIA_NAME = re.compile(r"^[0-9a-f]{20}\.(jpg|mp4|mp3|m4a|ogg|wav)$")
 MEDIA_TYPES = {"jpg": "image/jpeg", "mp4": "video/mp4", "mp3": "audio/mpeg", "m4a": "audio/mp4", "ogg": "audio/ogg", "wav": "audio/wav"}
 RAW_MAX = 15_000_000          # музыка и видео для историй
+DISK_FREE = 700_000_000       # меньше этого на диске не оставляем: иначе база и бот встанут
+PHOTO = re.compile(r"^https://[^\"'()\\\s<>]{1,290}$")
 
 
 def sniff(raw, kind):
@@ -71,7 +73,7 @@ def clean_media(url, exts):
 # текст под реферальным баннером: его видят друзья, которым его переслали
 REF_CAPTION = ("🎁 <b>DuckChance</b>\n\n"
                "Игры на NFT-подарки Telegram: Plush Pepe, Durov's Cap, Heart Locket и другие.\n\n"
-               "🥚 Бесплатное яйцо каждый день: от 30 до 300 звёзд\n"
+               "🥚 Бесплатное яйцо каждый день\n"
                "⚡ Апгрейд, контракт, арена, краш\n"
                "🔒 Шанс виден до ставки")
 RESERVED = {"admin", "admins", "support", "duckchance", "telegram", "settings", "official", "moderator"}
@@ -191,7 +193,8 @@ def touch_user(u):
     uid = int(u["id"])
     name = " ".join(x for x in [u.get("first_name"), u.get("last_name")] if x)[:64] or "Игрок"
     tgname = (u.get("username") or "")[:32]
-    photo, now = (u.get("photo_url") or "")[:300], int(time.time())
+    photo, now = u.get("photo_url") or "", int(time.time())
+    photo = photo if isinstance(photo, str) and PHOTO.match(photo) else ""
     last = _touched.get(uid)
     if last and last[0] == (name, tgname, photo) and now - last[1] < 30:
         return uid     # имя и аватарка те же, отметку «в сети» ставили меньше 30 секунд назад
@@ -222,6 +225,24 @@ def limit(uid, key, n, per):
         raise HttpError(429, "slow down")
     arr.append(now)
     hits[(uid, key)] = arr
+    if len(hits) > 50000:          # старые счётчики не копим: самый длинный лимит считается за сутки
+        for k in [k for k, v in list(hits.items()) if not v or now - v[-1] > 86400]:
+            hits.pop(k, None)
+
+
+def store_media(raw, ext):
+    """Кладёт файл на диск. На диске всегда оставляем запас."""
+    name = hashlib.sha256(raw).hexdigest()[:20] + "." + ext
+    path = os.path.join(MEDIA, name)
+    if not os.path.exists(path):
+        if shutil.disk_usage(MEDIA).free - len(raw) < DISK_FREE:
+            print("Мало места на диске: загрузки остановлены", flush=True)
+            raise HttpError(507, "no space")
+        tmp = f"{path}.{threading.get_ident()}.tmp"
+        with open(tmp, "wb") as f:
+            f.write(raw)
+        os.replace(tmp, path)      # недописанный файл никто не увидит
+    return f"{PUBLIC}/media/{name}"
 
 
 # ---------- разметка ответов ----------
@@ -422,12 +443,7 @@ def save_jpeg(data_url, max_bytes=700_000):
     raw = base64.b64decode(m.group(1))
     if len(raw) > max_bytes or raw[:3] != b"\xff\xd8\xff":
         raise HttpError(400, "bad image")
-    name = hashlib.sha256(raw).hexdigest()[:20] + ".jpg"
-    path = os.path.join(MEDIA, name)
-    if not os.path.exists(path):
-        with open(path, "wb") as f:
-            f.write(raw)
-    return f"{PUBLIC}/media/{name}"
+    return store_media(raw, "jpg")
 
 
 # ---------- обработчики ----------
@@ -867,7 +883,8 @@ def api(method, path, uid, body, query):
             raise HttpError(429, "daily limit")
         # подарок переходит из кошелька в кошелёк: отдать можно только свой и не из стейкинга
         with bank.tx():
-            bank.need(uid)
+            if bank.wager_left(bank.need(uid)):      # иначе бонус уходил бы на второй аккаунт без отыгрыша
+                raise HttpError(403, "wager")
             row = bank.q1("SELECT gift FROM inventory WHERE uid=? AND user=? AND stake IS NULL", int(body.get("uid") or 0), uid)
             if not row:
                 raise HttpError(409, "gift not yours")
@@ -951,26 +968,35 @@ class Handler(BaseHTTPRequestHandler):
         path = os.path.join(MEDIA, name)
         if not MEDIA_NAME.match(name) or not os.path.exists(path):
             return self.reply(404, {"error": "not found"})
-        with open(path, "rb") as f:
-            data = f.read()
         rng = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
-        total = len(data)
+        total = os.path.getsize(path)
+        a, b = 0, total - 1
         if rng and (rng.group(1) or rng.group(2)):
             a = int(rng.group(1)) if rng.group(1) else max(0, total - int(rng.group(2)))
             b = int(rng.group(2)) if rng.group(1) and rng.group(2) else total - 1
             b = min(b, total - 1)
-            data = data[a:b + 1]
+            if a > b:
+                return self.reply(416, {"error": "bad range"})
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {a}-{b}/{total}")
         else:
             self.send_response(200)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Type", MEDIA_TYPES[name.rsplit(".", 1)[1]])
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(b - a + 1))
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "public, max-age=31536000, immutable")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
-        self.wfile.write(data)
+        with open(path, "rb") as f:          # отдаём кусками: файл целиком в память не берём
+            f.seek(a)
+            left = b - a + 1
+            while left > 0:
+                part = f.read(min(65536, left))
+                if not part:
+                    break
+                self.wfile.write(part)
+                left -= len(part)
 
     def handle_api(self, method):
         try:
@@ -994,22 +1020,19 @@ class Handler(BaseHTTPRequestHandler):
                 n = int(self.headers.get("Content-Length") or 0)
                 if not 0 < n <= RAW_MAX:
                     raise HttpError(413, "too big")
-                limit(uid, "raw", 30, 3600)
+                admin.guard(uid)
+                limit(uid, "raw", 10, 3600)
+                limit(uid, "rawday", 25, 86400)
                 raw = self.rfile.read(n)
                 kind = urllib.parse.parse_qs(url.query).get("kind", ["audio"])[0]
                 ext = sniff(raw, kind)
                 if not ext or (kind == "audio" and ext not in ("mp3", "m4a", "ogg", "wav")) or (kind == "story" and ext not in ("jpg", "mp4")):
                     raise HttpError(415, "bad file")
-                name = hashlib.sha256(raw).hexdigest()[:20] + "." + ext
-                path = os.path.join(MEDIA, name)
-                if not os.path.exists(path):
-                    with open(path, "wb") as f:
-                        f.write(raw)
-                return self.reply(200, {"url": f"{PUBLIC}/media/{name}"})
+                return self.reply(200, {"url": store_media(raw, ext)})
             if method == "POST":
                 n = int(self.headers.get("Content-Length") or 0)
                 big = url.path in ("/api/upload",) or url.path.endswith("/share")
-                if n > (1_300_000 if big else 32768):
+                if not 0 <= n <= (1_300_000 if big else 32768):
                     raise HttpError(413, "too big")
                 body = json.loads(self.rfile.read(n) or b"{}", parse_constant=no_nan) if n else {}
                 if not isinstance(body, dict):

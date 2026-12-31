@@ -52,15 +52,15 @@ window.GIFT_DATA = {"cols":[["Santa Hat",653,[["80s TV",15],["All-Star",5],["Aur
     return ans;
   }
   // подарок дороже min, ближайший по цене к want
-  function near(want, min) {
+  function near(want, min, ok = () => true) {
     let ans = null;
-    for (const g of sorted()) if (g.price > min && (!ans || Math.abs(g.price - want) < Math.abs(ans.price - want))) ans = g;
+    for (const g of sorted()) if (g.price > min && ok(g) && (!ans || Math.abs(g.price - want) < Math.abs(ans.price - want))) ans = g;
     return ans;
   }
   // поиск: цена от lo до hi, слова ищутся в названии
-  function search({ q = "", lo = 0, hi = Infinity, dir = 1, limit = 120 } = {}) {
+  function search({ q = "", lo = 0, hi = Infinity, dir = 1, limit = 120, ok = () => true } = {}) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = sorted().filter((g) => g.price >= lo && g.price < hi && words.every((w) => g.gift.toLowerCase().includes(w)));
+    const list = sorted().filter((g) => g.price >= lo && g.price < hi && ok(g) && words.every((w) => g.gift.toLowerCase().includes(w)));
     if (dir < 0) list.reverse();
     return { items: list.slice(0, limit), total: list.length };
   }

@@ -91,9 +91,9 @@ def on(provider):
 
 def star_usd():
     try:
-        return max(0.001, float(G["admin"].settings().get("star_usd") or 0.015))
+        return max(0.001, float(G["admin"].settings().get("star_usd") or 0.013))
     except (TypeError, ValueError):
-        return 0.015
+        return 0.013
 
 
 def usd_for(stars):
@@ -298,7 +298,7 @@ def create(uid, body):
     if provider not in PROVIDERS or not on(provider):
         raise err(409, "provider off")
     s = G["admin"].settings()
-    if not s.get("deposits", True):
+    if not G["admin"].deposits_on(s):
         raise err(409, "deposits off")
     stars = body.get("stars")
     if isinstance(stars, bool) or not isinstance(stars, int) or not MIN_STARS <= stars <= MAX_STARS:

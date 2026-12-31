@@ -29,13 +29,14 @@ LO, HI = 0.3, 3                             # Контракт и платное
 EGG_TIERS = {"common": 250, "rare": 1000, "epic": 5000, "legend": 25000}
 STAKE_PLANS = {7: 0.005, 14: 0.012, 30: 0.03}
 DAY = 86400
+FREE_EGG = (5, 50)                          # бесплатное яйцо раз в день: от и до, в среднем 16 звёзд
 TASKS = {   # встроенные задания: награда и проверка по серверной статистике
-    "daily": (25, None), "first": (50, lambda s, n, r: s.get("spins", 0) >= 1), "spins10": (150, lambda s, n, r: s.get("spins", 0) >= 10),
-    "wins3": (200, lambda s, n, r: s.get("wins", 0) >= 3), "low": (300, lambda s, n, r: s.get("lowWins", 0) >= 1),
-    "streak3": (300, lambda s, n, r: s.get("bestStreak", 0) >= 3), "crash3": (250, lambda s, n, r: s.get("bestCrash", 0) >= 3),
-    "contract": (150, lambda s, n, r: s.get("contracts", 0) >= 1), "arena": (250, lambda s, n, r: s.get("arenaWins", 0) >= 1),
-    "eggs3": (150, lambda s, n, r: s.get("eggs", 0) >= 3), "inv3": (150, lambda s, n, r: n >= 3),
-    "spins50": (500, lambda s, n, r: s.get("spins", 0) >= 50), "friend": (None, lambda s, n, r: r >= 1),
+    "daily": (5, None), "first": (10, lambda s, n, r: s.get("spins", 0) >= 1), "spins10": (20, lambda s, n, r: s.get("spins", 0) >= 10),
+    "wins3": (20, lambda s, n, r: s.get("wins", 0) >= 3), "low": (30, lambda s, n, r: s.get("lowWins", 0) >= 1),
+    "streak3": (40, lambda s, n, r: s.get("bestStreak", 0) >= 3), "crash3": (30, lambda s, n, r: s.get("bestCrash", 0) >= 3),
+    "contract": (20, lambda s, n, r: s.get("contracts", 0) >= 1), "arena": (30, lambda s, n, r: s.get("arenaWins", 0) >= 1),
+    "eggs3": (10, lambda s, n, r: s.get("eggs", 0) >= 3), "inv3": (20, lambda s, n, r: n >= 3),
+    "spins50": (60, lambda s, n, r: s.get("spins", 0) >= 50), "friend": (None, lambda s, n, r: r >= 1),
 }
 
 
@@ -55,26 +56,104 @@ def bind(g):
 
 
 class tx:
-    """Всё внутри выполняется целиком или не выполняется: ставка не спишется, если раунд не состоялся."""
+    """Всё внутри выполняется целиком или не выполняется: ставка не спишется, если раунд не состоялся.
+    Можно вкладывать: внутренний блок становится частью внешнего."""
+    depth = 0
+
     def __enter__(self):
         G["lock"].acquire()
-        G["db"].execute("BEGIN IMMEDIATE")
+        try:
+            if tx.depth == 0:
+                G["db"].execute("BEGIN IMMEDIATE")
+            tx.depth += 1
+        except BaseException:
+            G["lock"].release()
+            raise
 
     def __exit__(self, et, ev, tb):
         try:
-            G["db"].execute("ROLLBACK" if et else "COMMIT")
+            tx.depth -= 1
+            if tx.depth == 0:
+                G["db"].execute("ROLLBACK" if et else "COMMIT")
         finally:
             G["lock"].release()
         return False
 
 
-def charge(uid, body, lo, hi):
-    """Ставка в онлайн-режиме: списывается с серверного кошелька. Возвращает сумму и что именно списали."""
+# ---------- отыгрыш бонусов и потолок выигрыша ----------
+def bonus_wager():
+    return max(0.0, float(G["admin"].settings().get("bonus_wager") or 0))
+
+
+def wager_left(w):
+    wg = json.loads((w or {}).get("wager") or "null") or {}
+    return max(0, int(math.ceil(wg.get("need", 0) - wg.get("done", 0))))
+
+
+def add_wager(uid, amount, mult=None):
+    """Бесплатные звёзды: пока не поставлено amount × mult, выигранные подарки не вывести."""
+    mult = bonus_wager() if mult is None else float(mult)
+    if amount <= 0 or mult <= 0:
+        return
+    w = wallet(uid)
+    wg = json.loads(w["wager"] or "null") or {}
+    if wg.get("done", 0) >= wg.get("need", 0):     # прошлый отыгрыш закрыт: лишнее на новый бонус не переносим
+        wg = {"need": 0, "done": 0}
+    wg["need"] = wg.get("need", 0) + amount * mult
+    ex("UPDATE wallets SET wager=? WHERE user=?", json.dumps(wg), uid)
+
+
+def count_wager(uid, value):
+    w = wallet(uid)
+    if wager_left(w):
+        wg = json.loads(w["wager"])
+        wg["done"] = wg.get("done", 0) + value
+        ex("UPDATE wallets SET wager=? WHERE user=?", json.dumps(wg), uid)
+
+
+def max_win():
+    """Самый большой выигрыш за один раунд против казино, 0 — без потолка."""
+    return max(0, int(G["admin"].settings().get("max_win") or 0))
+
+
+def cap_bet(value, mult):
+    """Ставка, которая может выиграть больше потолка, не принимается."""
+    if max_win() and value * mult > max_win():
+        raise err(400, "bet too high")
+
+
+def big_stock():
+    """Коллекции дороже потолка, которые есть на складе: их можно разыгрывать, отдать есть что."""
+    nft, top = sys.modules.get("nft"), max_win()
+    if not nft or not top:
+        return []
+    return sorted({ci for ci in (catalog.col(r["gift"]) for r in nft.free_stock()) if ci is not None and catalog.price_of(ci) > top})
+
+
+def deposited(uid):
+    """Сколько звёзд игрок внёс: звёздами, криптой и подарками. Подарки, которые он забрал назад, не считаются."""
+    n = q1("SELECT COALESCE(SUM(stars), 0) s FROM payments WHERE user=?", uid)["s"]
+    if sys.modules.get("crypto"):
+        n += q1("SELECT COALESCE(SUM(stars), 0) s FROM crypto_invoices WHERE user=? AND status='paid'", uid)["s"]
+    if sys.modules.get("nft"):
+        for r in G["db"].execute("SELECT gift FROM nft_stock s WHERE sender=? AND deposit='credited' AND NOT EXISTS "
+                                 "(SELECT 1 FROM withdrawals w WHERE w.owned=s.owned AND w.user=s.sender AND w.status IN ('sending', 'done'))", (uid,)).fetchall():
+            n += (catalog.get(r["gift"]) or {"price": 0})["price"]
+    return n
+
+
+def deposit_left(uid):
+    return max(0, int(G["admin"].settings().get("withdraw_min_dep") or 0) - deposited(uid))
+
+
+def charge(uid, body, lo, hi, count=True):
+    """Ставка в онлайн-режиме: списывается с серверного кошелька. Возвращает сумму и что именно списали.
+    count=False: в отыгрыш ставка пойдёт позже, когда раунд состоится (на арене её можно забрать)."""
     with tx():
         need(uid)
         uids = body.get("uids") or []
         gifts = [q1("SELECT gift FROM inventory WHERE uid=? AND user=? AND stake IS NULL", u, uid) for u in uids] if isinstance(uids, list) else []
-        value = take_stake(uid, body)
+        value = take_stake(uid, body, count=count)
         if not lo <= value <= hi:
             raise err(400, "bad bet")
         return value, int(body.get("stars") or 0), [g["gift"] for g in gifts if g]
@@ -191,7 +270,7 @@ def add_gift(uid, gid, reason):
     return cur.lastrowid
 
 
-def take_stake(uid, body, gifts_only=False):
+def take_stake(uid, body, gifts_only=False, count=True):
     """Списать ставку: звёзды и подарки (свои и не в стейкинге). Возвращает сумму ставки."""
     stars = 0 if gifts_only else as_int(body.get("stars") or 0, 0, 10 ** 12, "bad stars")
     uids = body.get("uids") or []
@@ -208,11 +287,8 @@ def take_stake(uid, body, gifts_only=False):
     move(uid, -stars, "ставка")
     for u in uids:
         ex("DELETE FROM inventory WHERE uid=? AND user=?", u, uid)
-    w = wallet(uid)
-    wg = json.loads(w["wager"] or "null")
-    if wg and wg.get("need", 0) > wg.get("done", 0):
-        wg["done"] = wg.get("done", 0) + value
-        ex("UPDATE wallets SET wager=? WHERE user=?", json.dumps(wg), uid)
+    if count:
+        count_wager(uid, value)
     bump(uid, spins=1, wagered=value)
     return value
 
@@ -252,9 +328,9 @@ def range_mult(roll, r, lo, hi):
     return m if r >= lo + 0.01 else m * (r / base)
 
 
-def streak_chance(H):
+def streak_chance(H, top=STREAK_MAX):
     def ev(P):
-        return sum(P ** k * (1 - P) * 2 ** k for k in range(1, STREAK_MAX)) + P ** STREAK_MAX * 2 ** STREAK_MAX
+        return sum(P ** k * (1 - P) * 2 ** k for k in range(1, top)) + P ** top * 2 ** top
     lo, hi = 0.0, 0.5
     for _ in range(60):
         mid = (lo + hi) / 2
@@ -264,7 +340,7 @@ def streak_chance(H):
 
 def strike_kmax(price):
     """Сколько удвоений возможно: не больше STRIKE_MAX и не дороже самого дорогого подарка."""
-    top = catalog.max_price()
+    top = min(catalog.max_price(), max_win() or 10 ** 12)
     k = 0
     while k < STRIKE_MAX and price * 2 ** (k + 1) <= top:
         k += 1
@@ -305,6 +381,8 @@ def play_classic(uid, body):
     value = take_stake(uid, body)
     if t["price"] <= value:
         raise err(400, "target too cheap")
+    if max_win() and t["price"] > max_win() and catalog.col(t["id"]) not in big_stock():
+        raise err(400, "target too high")
     base = min(MAX_CHANCE, value / t["price"] * rtp(uid, "classic"))
     if base < MIN_CHANCE:
         raise err(400, "chance too low")
@@ -343,9 +421,11 @@ def play_classic(uid, body):
 
 def play_streak(uid, body):
     value = take_stake(uid, body)
-    P = streak_chance(rtp(uid, "streak"))
+    cap_bet(value, 2)
+    top = STREAK_MAX if not max_win() else min(STREAK_MAX, int(math.log2(max_win() / value)))
+    P = streak_chance(rtp(uid, "streak"), top)
     rounds = []
-    for _ in range(STREAK_MAX):
+    for _ in range(top):
         r = next_round(uid)
         rounds.append(r)
         if r["roll"] >= P:
@@ -363,6 +443,7 @@ def play_contract(uid, body):
     if not 3 <= len(body.get("uids") or []) <= 10:
         raise err(400, "3 to 10 gifts")
     value = take_stake(uid, body, gifts_only=True)
+    cap_bet(value, HI)
     rnd = next_round(uid)
     m = range_mult(rnd["roll"], rtp(uid, "contract"), LO, HI)
     prize = pay(uid, value * m, "контракт")
@@ -380,19 +461,36 @@ def play_egg(uid, body):
                 ex("UPDATE daily SET day=? WHERE user=? AND what='free_egg' AND day<>?", day, uid, day).rowcount != 1:
             raise err(409, "free egg used")
         rnd = next_round(uid)
-        value = round(30 + 270 * rnd["roll"] ** 3)
+        value = round(FREE_EGG[0] + (FREE_EGG[1] - FREE_EGG[0]) * rnd["roll"] ** 3)
         prize = pay(uid, value, "бесплатное яйцо", free=True)
+        add_wager(uid, value)
         bump(uid, eggs=1)
         return {"round": rnd, "mult": 1, "bet": 0, "prize": prize, "free": True}
     price = EGG_TIERS.get(tier)
     if not price:
         raise err(400, "bad tier")
+    cap_bet(price, HI)
     take_stake(uid, {"stars": price})
     rnd = next_round(uid)
     m = range_mult(rnd["roll"], rtp(uid, "egg"), LO, HI)
     prize = pay(uid, price * m, "яйцо")
     bump(uid, eggs=1, **({"wins": 1} if m >= 1 else {}))
     return {"round": rnd, "mult": m, "bet": price, "prize": prize}
+
+
+last_win = {}          # последний выигрыш игрока для общей ленты: приложение просит показать его, когда закончится анимация
+
+
+def note_win(uid, mode, out):
+    prize = (out.get("strike") or {}).get("prize") or out.get("prize")
+    if mode == "classic" and not prize and out.get("win"):
+        g = q1("SELECT gift FROM inventory WHERE uid=? AND user=?", out["uid"], uid)
+        prize = {"value": catalog.get(g["gift"])["price"], "gift": g["gift"]} if g else None
+    if len(last_win) > 5000:
+        last_win.clear()
+    last_win.pop(uid, None)
+    if prize and prize["value"] > 0:
+        last_win[uid] = {"mode": mode, "value": prize["value"], "gift": prize["gift"], "mult": prize["value"] / out["bet"] if out["bet"] else None}
 
 
 # ---------- прочее ----------
@@ -436,6 +534,7 @@ def unstake(uid, body):
     ex("UPDATE inventory SET stake=NULL WHERE uid=?", u)
     if done:
         move(uid, k["reward"], "стейкинг")
+        add_wager(uid, k["reward"])
     return {"reward": k["reward"] if done else 0}
 
 
@@ -460,6 +559,7 @@ def task(uid, body):
     if not ok:
         raise err(409, "claimed")
     move(uid, reward, f"задание {tid}")
+    add_wager(uid, reward)
     return {"reward": reward}
 
 
@@ -476,46 +576,20 @@ def credit_grant(uid, g):
         move(uid, max(0, amount) - wallet(uid)["balance"], "админ: баланс")
     elif kind == "gift" and catalog.get(g.get("gift")):
         out = {"uid": add_gift(uid, g["gift"], g.get("note") or "выдача")}
-    if g.get("wager") and amount > 0:
-        w = wallet(uid)
-        wg = json.loads(w["wager"] or "null") or {"need": 0, "done": 0}
-        wg["need"] = wg.get("need", 0) + amount * float(g["wager"])
-        ex("UPDATE wallets SET wager=? WHERE user=?", json.dumps(wg), uid)
+    if g.get("wager"):
+        add_wager(uid, catalog.get(g["gift"])["price"] if out.get("uid") and kind == "gift" else amount, g["wager"])
     return out
 
 
 def do_import(uid, body):
-    """Перенос с телефона, один раз: баланс, подарки, стейкинг, отыгрыш (решение владельца: всё как есть)."""
+    """Новый кошелёк, пустой. Баланс и подарки с телефона больше не принимаем: перенос закончен, а прислать сюда можно было
+    любую сумму. Игроку остаётся только его сид."""
     if wallet(uid):
         raise err(409, "already imported")
-    bal = body.get("balance") or 0
-    bal = int(bal) if isinstance(bal, (int, float)) and not isinstance(bal, bool) and math.isfinite(bal) and bal > 0 else 0
-    bal = min(bal, 10 ** 12)
-    now = int(time.time())
-    ex("INSERT INTO wallets (user, balance, stats, wager, created) VALUES (?, ?, ?, ?, ?)", uid, bal,
-       json.dumps({k: v for k, v in (body.get("stats") or {}).items() if isinstance(v, (int, float)) and math.isfinite(v)} if isinstance(body.get("stats"), dict) else {}),
-       json.dumps(body.get("wager")) if isinstance(body.get("wager"), dict) else None, now)
-    inv = body.get("inv") if isinstance(body.get("inv"), list) else []
-    for it in inv[:3000]:
-        gid = it.get("id") if isinstance(it, dict) else None
-        if not catalog.get(gid):
-            continue
-        k = it.get("stake") if isinstance(it.get("stake"), dict) else None
-        if k:      # стейкинг не дольше 30 дней от сегодня: часы на телефоне могли быть переведены
-            k = {"from": int(k.get("from") or now * 1000), "until": min(int(k.get("until") or 0), (now + 30 * DAY) * 1000),
-                 "days": int(k.get("days") or 7), "reward": max(0, min(int(k.get("reward") or 0), 10 ** 9))}
-        ex("INSERT INTO inventory (user, gift, stake, created) VALUES (?, ?, ?, ?)", uid, gid, json.dumps(k) if k else None, now)
-    claimed = body.get("claimed") if isinstance(body.get("claimed"), dict) else {}
-    for t, d in claimed.items():
-        if t in TASKS and t != "daily":
-            ex("INSERT OR IGNORE INTO claims (user, task, day) VALUES (?, ?, 'once')", uid, t)
-    if isinstance(body.get("freeEgg"), str):
-        ex("INSERT OR IGNORE INTO daily (user, what, day) VALUES (?, 'free_egg', ?)", uid, body["freeEgg"][:10])
+    ex("INSERT INTO wallets (user, balance, stats, wager, created) VALUES (?, 0, '{}', NULL, ?)", uid, int(time.time()))
     if isinstance(body.get("clientSeed"), str) and body["clientSeed"].strip():
         fair_row(uid)
         ex("UPDATE fair SET client_seed=? WHERE user=?", body["clientSeed"].strip()[:64], uid)
-    ex("INSERT INTO imports (user, raw, at) VALUES (?, ?, ?)", uid, json.dumps(body)[:200000], now)
-    ex("INSERT INTO ledger (user, delta, reason, at) VALUES (?, ?, 'перенос с телефона', ?)", uid, bal, now)
 
 
 def handle(method, p, uid, body, query, now):
@@ -553,6 +627,8 @@ def handle(method, p, uid, body, query, now):
             out = fn(uid, body)
             out["state"] = state(uid)
             G["db"].execute("UPDATE users SET balance=? WHERE id=?", (out["state"]["balance"], uid))
+        if a[0] == "play":
+            note_win(uid, a[1], out)
         if a[0] == "play" and not out.get("free"):
             G["admin"].ref_activate(uid)
         return out

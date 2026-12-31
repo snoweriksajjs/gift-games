@@ -264,7 +264,7 @@
   async function joinOnline() {
     const v = A.stakeValue();
     if (!v || sending || mine()) return;
-    const mb = (A.live && A.live.max_bet) || 100000;
+    const mb = (A.live && A.live.max_bet) || 10000;
     if (v > mb) return A.toast(`Максимальная ставка ${fmt(mb)} звёзд`);
     if (v < 10) return A.toast("Минимальная ставка 10 звёзд");
     sending = true;

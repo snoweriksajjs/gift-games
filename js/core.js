@@ -4,13 +4,13 @@
   "use strict";
 
   const BOT_USERNAME = "DuckChanceApp";   // имя бота без @, нужно для реферальной ссылки
-  const REF_BONUS = 100;               // звёзд за друга, который сделал первую игру
+  const REF_BONUS = 10;                // звёзд за друга, который сделал первую игру
   const SITE = "https://snoweriksajjs.github.io/gift-games";   // публичный адрес, нужен для карточек в сторис
   const ADMIN_ID = 8083284748;         // кому показывается админ-панель
   // Настройки из админки. Сервер присылает их при каждом запуске, а применяются они со следующего запуска:
   // шансы режимов считаются один раз при загрузке.
   const CFG = (() => { try { return JSON.parse(localStorage.getItem("dc_cfg")) || {}; } catch { return {}; } })();
-  const clampRtp = (v) => (typeof v === "number" && v >= 0 && v <= 1 ? v : 0.95);     // от 0 до 100%
+  const clampRtp = (v) => (typeof v === "number" && v >= 0 && v <= 1 ? v : 0.85);     // от 0 до 100%
   const HOUSE = clampRtp(CFG.rtp);     // доля, которая в среднем возвращается игрокам
   // свежие настройки с сервера (App.live) важнее сохранённых с прошлого запуска
   const rtp = (mode) => { const L = App.live || CFG; return clampRtp((L.modes || {})[mode] ?? L.rtp ?? HOUSE); };
@@ -634,7 +634,7 @@
     return t === "not enough stars" ? "Не хватает звёзд" : t === "gift not yours" ? "Подарок уже недоступен"
       : s === 426 ? "Вышло обновление, перезапустите приложение" : s === 428 ? "Нет соединения, попробуйте ещё раз"
       : s === 429 ? "Слишком часто, подождите" : t === "chance too low" ? "Шанс меньше 1%, выберите цель дешевле"
-      : t === "target too cheap" ? "Цель должна быть дороже ставки" : t === "free egg used" ? "Следующее бесплатное яйцо завтра"
+      : t === "target too cheap" ? "Цель должна быть дороже ставки" : t === "target too high" ? "Этого подарка сейчас нет на складе" : t === "bet too high" ? "Слишком большая ставка" : t === "free egg used" ? "Следующее бесплатное яйцо завтра"
       : s >= 500 || !s ? "Сервер не отвечает, ставка не списана" : "Не получилось, попробуйте ещё раз";
   }
   async function money(path, body) {
@@ -854,7 +854,7 @@
   const WAY_TEXT = { stars: "Оплата звёздами Telegram, зачисление сразу", cryptobot: "Оплата криптой в @CryptoBot: USDT, TON, BTC и другие",
     xrocket: "Оплата криптой в @xRocket", keeper: "Перевод TON из кошелька Keeper (бывший Tonkeeper)", nft: "Пополнение NFT-подарком" };
   let depWay = "stars", cryptoStars = 0, cryptoInv = null, cryptoTimer = null;
-  const usdOf = (n) => { const r = (cryptoCfg() && cryptoCfg().star_usd) || 0.015; return (Math.ceil(n * r * 100 - 1e-9) / 100).toFixed(2); };
+  const usdOf = (n) => { const r = (cryptoCfg() && cryptoCfg().star_usd) || 0.013; return (Math.ceil(n * r * 100 - 1e-9) / 100).toFixed(2); };
   function setWay(w) {
     depWay = w;
     all("#depWays .dep-way").forEach((b) => { b.classList.toggle("on", b.dataset.way === w); b.setAttribute("aria-selected", b.dataset.way === w); });
@@ -987,6 +987,7 @@
       const s = byId[focus.id];
       html += `<div class="wd-miss">${tile(s, "sm")}<p><b>${esc(s.gift)} нет в наличии</b>Можно продать за звёзды или поставить в игре.</p></div>`;
     }
+    if (r.deposit_left) html += `<p class="wd-wager">Вывод выигрышей откроется после пополнения на ${STAR} <b>${fmt(r.deposit_left)}</b></p>`;
     html += `<ol class="wd-steps"><li><span>Напишите <b>${esc(acc)}</b> любое сообщение. Без переписки Telegram не даст передать подарок</span></li><li><span>Нажмите «Вывести». Подарок придёт в Telegram</span></li></ol>
       <button class="cta inline ghost" data-wd-chat>Написать ${esc(acc)}</button>`;
     const list = focus && can.has(focus.uid) ? [focus, ...ready.filter((it) => it.uid !== focus.uid)] : ready;
@@ -1016,6 +1017,7 @@
       const t = (er && er.message) || "";
       toast(t === "write first" ? `Сначала напишите ${nftAcc()}`
         : t === "wager" ? "Сначала отыграйте бонус"
+        : t.startsWith("deposit:") ? `Вывод откроется после пополнения на ${fmt(Number(t.slice(8)))} звёзд`
         : t === "not in stock" || t === "gift not yours" ? "Подарка уже нет в наличии"
         : t.startsWith("later:") ? "Подарок пока нельзя передать, попробуйте позже"
         : t === "not enough stars" ? "Не хватает звёзд на комиссию"
@@ -1126,11 +1128,73 @@
     if (id === "pageProfile") renderProfile();
     if (App.onTab) App.onTab(id);
     window.scrollTo(0, 0); syncDucks();
+    moveDrop();
   }
-  $("#tabs").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-tab]"); if (!b || App.busy || b.dataset.tab === tab) return;
-    hap.select(); showTab(b.dataset.tab);
+  // Капля под вкладкой, как в панели iPhone: под пальцем раздувается, тянется за ним, на лету вытягивается и мягко садится.
+  // Всё считает пружина и меняет только transform, поэтому на слабых телефонах тоже плавно.
+  const bar = $("#tabs"), drop = $("#tabDrop"), tabBtns = [...all(".tab", bar)];
+  const spring = { x: 0, vx: 0, s: 0, vs: 0, w: 0, press: 0, raf: 0, last: 0, drag: null };
+  const tabAt = (x) => tabBtns.reduce((a, b) => (Math.abs(b.offsetLeft + b.offsetWidth / 2 - x) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - x) ? b : a));
+  const dropGoal = () => {
+    if (spring.drag != null) return spring.drag;
+    const b = $(".tab.on", bar); return b ? b.offsetLeft : 0;
+  };
+  function drawDrop() {
+    const v = Math.min(1, Math.abs(spring.vx) / 1900), sx = 1 + spring.s * .1 + v * .26, sy = 1 + spring.s * .16 - v * .2;
+    drop.style.transform = `translate3d(${spring.x.toFixed(2)}px,0,0) scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
+  }
+  function stepDrop(now) {
+    let dt = Math.min(.04, (now - spring.last) / 1000 || .016); spring.last = now;
+    const goal = dropGoal(), k = spring.drag != null ? 620 : 300, c = spring.drag != null ? 42 : 24;
+    for (; dt > 0; dt -= .004) {                       // мелкие шаги: пружина одинаковая на 60 и 120 Гц
+      const h = Math.min(dt, .004);
+      spring.vx += (k * (goal - spring.x) - c * spring.vx) * h; spring.x += spring.vx * h;
+      spring.vs += (420 * (spring.press - spring.s) - 21 * spring.vs) * h; spring.s += spring.vs * h;
+    }
+    const rest = Math.abs(goal - spring.x) < .2 && Math.abs(spring.vx) < 4 && Math.abs(spring.press - spring.s) < .004 && Math.abs(spring.vs) < .04;
+    if (rest) { spring.x = goal; spring.vx = 0; spring.s = spring.press; spring.vs = 0; }
+    drawDrop();
+    spring.raf = rest ? 0 : requestAnimationFrame(stepDrop);
+  }
+  function moveDrop(jump) {
+    const w = tabBtns[0].offsetWidth;
+    if (!w) return;
+    if (w !== spring.w) { spring.w = w; drop.style.width = w + "px"; jump = true; }     // первый показ и поворот экрана: без полёта
+    drop.classList.add("ready");
+    if (jump || REDUCED) { spring.x = dropGoal(); spring.vx = 0; if (REDUCED) spring.s = 0; return drawDrop(); }
+    if (!spring.raf) { spring.last = performance.now(); spring.raf = requestAnimationFrame(stepDrop); }
+  }
+  addEventListener("resize", () => moveDrop(true));
+  setTimeout(() => moveDrop(true), 0);
+  const pickTab = (b) => { if (!b || App.busy || b.dataset.tab === tab) return; hap.select(); showTab(b.dataset.tab); };
+  let grab = null, skipClick = 0;
+  bar.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("[data-tab]"); if (!b || App.busy || !e.isPrimary || e.button > 0) return;
+    const left = bar.getBoundingClientRect().left + bar.clientLeft;
+    grab = { id: e.pointerId, x: e.clientX, left, moved: false, over: b };
+    try { bar.setPointerCapture(e.pointerId); } catch {}
+    spring.press = 1; spring.drag = b.offsetLeft; moveDrop();
   });
+  bar.addEventListener("pointermove", (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    if (!grab.moved && Math.abs(e.clientX - grab.x) < 6) return;
+    grab.moved = true;
+    const first = tabBtns[0].offsetLeft, end = tabBtns[tabBtns.length - 1].offsetLeft, x = e.clientX - grab.left;
+    spring.drag = Math.max(first, Math.min(end, x - spring.w / 2));
+    const b = tabAt(x); if (b !== grab.over) { grab.over = b; hap.select(); }
+    moveDrop();
+  });
+  const letGo = (e, ok) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const b = grab.over; grab = null;
+    spring.press = 0; spring.drag = null; skipClick = performance.now();
+    if (ok) pickTab(b);
+    moveDrop();
+  };
+  bar.addEventListener("pointerup", (e) => letGo(e, true));
+  bar.addEventListener("pointercancel", (e) => letGo(e, false));
+  // клавиатура и экранный диктор присылают только click
+  bar.addEventListener("click", (e) => { if (performance.now() - skipClick > 400) pickTab(e.target.closest("[data-tab]")); });
   // бесплатное яйцо доступно сегодня (считает режим «Яйцо»)
   function freeEggReady() { try { return !!(modes.egg && modes.egg.freeReady && modes.egg.freeReady()); } catch { return false; } }
   function markEgg() { const b = $('#modes [data-mode="egg"]'); if (b) b.classList.toggle("free", freeEggReady()); }
@@ -1189,20 +1253,22 @@
   // Награды начисляются в браузере. В рабочем сервисе выполнение проверяет сервер.
   const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // день по Москве, как на сервере
   const TASKS = [
-    { id: "daily", duck: "calendar", title: "Ежедневный вход", reward: 25, goal: 1, get: () => 1, daily: true },
-    { id: "first", duck: "like", title: "Сыграть 1 раз", reward: 50, goal: 1, get: () => state.stats.spins },
-    { id: "spins10", duck: "game", title: "Сыграть 10 раз", reward: 150, goal: 10, get: () => state.stats.spins },
-    { id: "wins3", duck: "cool", title: "Выиграть 3 раза", reward: 200, goal: 3, get: () => state.stats.wins },
-    { id: "low", duck: "mind", title: "Выиграть апгрейд с шансом ниже 25%", reward: 300, goal: 1, get: () => state.stats.lowWins },
-    { id: "streak3", duck: "fire", title: "Страйк ×3 в апгрейде", reward: 300, goal: 3, get: () => state.stats.bestStreak },
-    { id: "crash3", duck: "rocket", title: "Забрать краш на ×3", reward: 250, goal: 1, get: () => (state.stats.bestCrash >= 3 ? 1 : 0) },
-    { id: "contract", duck: "wizard", title: "Сыграть в контракт", reward: 150, goal: 1, get: () => state.stats.contracts },
-    { id: "arena", duck: "ball", title: "Победить на арене", reward: 250, goal: 1, get: () => state.stats.arenaWins },
-    { id: "eggs3", duck: "hatch", title: "Разбить 3 яйца", reward: 150, goal: 3, get: () => state.stats.eggs || 0 },
-    { id: "inv3", duck: "gift", title: "Собрать 3 подарка", reward: 150, goal: 3, get: () => state.inv.length },
-    { id: "spins50", duck: "muscle", title: "Сыграть 50 раз", reward: 500, goal: 50, get: () => state.stats.spins },
+    { id: "daily", duck: "calendar", title: "Ежедневный вход", reward: 5, goal: 1, get: () => 1, daily: true },
+    { id: "first", duck: "like", title: "Сыграть 1 раз", reward: 10, goal: 1, get: () => state.stats.spins },
+    { id: "spins10", duck: "game", title: "Сыграть 10 раз", reward: 20, goal: 10, get: () => state.stats.spins },
+    { id: "wins3", duck: "cool", title: "Выиграть 3 раза", reward: 20, goal: 3, get: () => state.stats.wins },
+    { id: "low", duck: "mind", title: "Выиграть апгрейд с шансом ниже 25%", reward: 30, goal: 1, get: () => state.stats.lowWins },
+    { id: "streak3", duck: "fire", title: "Страйк ×3 в апгрейде", reward: 40, goal: 3, get: () => state.stats.bestStreak },
+    { id: "crash3", duck: "rocket", title: "Забрать краш на ×3", reward: 30, goal: 1, get: () => (state.stats.bestCrash >= 3 ? 1 : 0) },
+    { id: "contract", duck: "wizard", title: "Сыграть в контракт", reward: 20, goal: 1, get: () => state.stats.contracts },
+    { id: "arena", duck: "ball", title: "Победить на арене", reward: 30, goal: 1, get: () => state.stats.arenaWins },
+    { id: "eggs3", duck: "hatch", title: "Разбить 3 яйца", reward: 10, goal: 3, get: () => state.stats.eggs || 0 },
+    { id: "inv3", duck: "gift", title: "Собрать 3 подарка", reward: 20, goal: 3, get: () => state.inv.length },
+    { id: "spins50", duck: "muscle", title: "Сыграть 50 раз", reward: 60, goal: 50, get: () => state.stats.spins },
     { id: "friend", duck: "hug", title: "Пригласить друга", reward: REF_BONUS, goal: 1, get: () => state.refs || 0 },
   ];
+  // сколько даёт задание, решает сервер
+  const rewardOf = (t) => (t.custom ? t.reward : t.id === "friend" ? (App.live && App.live.ref_bonus) ?? t.reward : ((App.live && App.live.task_rewards) || {})[t.id] ?? t.reward);
   const taskDone = (t) => (t.daily ? state.claimed[t.id] === today() : !!state.claimed[t.id]);
   // задания из админки: подписка на канал или чат, переход по ссылке. Выполнение проверяет сервер.
   const customTasks = () => ((App.live && App.live.tasks) || []).map((c) => ({ id: "c" + c.id, sid: c.id, custom: c.kind, target: c.target, duck: c.kind === "sub" ? "phone" : "link",
@@ -1216,12 +1282,14 @@
     }).sort((a, b) => (b.can - a.can) || (a.done - b.done));
     $("#taskDot").hidden = !ready;
     if (tab !== "pageTasks") return;
+    const wg = App.live && App.live.bonus_wager, sub = $("#taskSub");
+    if (sub) sub.textContent = wg ? `Звёзды за выполнение. Перед выводом их надо отыграть ×${wg}` : "Звёзды за выполнение";
     $("#taskList").innerHTML = rows.map(({ t, done, cur, can }) => `
       <div class="task ${done ? "done" : ""}">
         <span class="duck lg" data-duck="${t.duck}"></span>
         <div class="t-main">
           <span class="t-title">${esc(t.title)}</span>
-          <span class="t-sub">+${fmt(t.reward)} ${STAR}${t.goal > 1 && !done ? ` <span>${cur} из ${t.goal}</span>` : ""}</span>
+          <span class="t-sub">+${fmt(rewardOf(t))} ${STAR}${t.goal > 1 && !done ? ` <span>${cur} из ${t.goal}</span>` : ""}</span>
           ${t.goal > 1 && !done ? `<span class="t-bar"><i style="width:${(cur / t.goal) * 100}%"></i></span>` : ""}
         </div>
         ${t.custom ? `<button class="mini-btn" data-task="${t.id}" ${done ? "disabled" : ""}>${done ? "Получено" : can ? "Проверить" : t.custom === "sub" ? "Подписаться" : "Открыть"}</button>`

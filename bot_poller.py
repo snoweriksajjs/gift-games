@@ -36,7 +36,6 @@ STATE = os.environ.get("BOT_STATE", os.path.join(os.path.dirname(os.path.abspath
 DB = os.environ.get("DB", "")          # база сервера: профиль, баланс, кто давно не заходил
 ADMINS = [int(x) for x in os.environ.get("ADMIN_IDS", "8083284748").split(",") if x.strip().isdigit()]
 MSK = timezone(timedelta(hours=3))
-REMIND_HOUR = 12
 
 # утиные премиум-эмодзи из набора UtyaDuckEmojis
 DUCK = {"hi": ("👋", "5258029913021119781"), "money": ("🤑", "5260436911478043287"), "fire": ("🔥", "5258044395650841388"),
@@ -79,7 +78,7 @@ HELP = ("<b>Как играть</b>\n\n"
         "<b>Контракт.</b> Обменяйте 3–10 подарков на один случайный.\n"
         "<b>Арена.</b> Больше ставка — больше территория. Где остановится мяч, тот игрок забирает банк за вычетом комиссии.\n"
         "<b>Краш.</b> Заберите выигрыш до взрыва ракеты.\n"
-        "<b>Яйцо.</b> Одно в день бесплатно, от 30 до 300 звёзд.\n\n"
+        "<b>Яйцо.</b> Одно в день бесплатно.\n\n"
         "<blockquote>Вывести можно только подарки, звёзды — нельзя.</blockquote>")
 
 lock = threading.Lock()
@@ -150,8 +149,8 @@ def ref_grant(ref, friend):
     note = f"За приглашённого друга #{friend}"
     if amount <= 0 or adm.q1("SELECT id FROM grants WHERE user=? AND note=?", ref, note):
         return 0
-    adm.run("INSERT INTO grants (user, kind, amount, gift, wager, note, created) VALUES (?, 'add', ?, NULL, 0, ?, ?)",   # 'add' понимают и старые версии приложения
-            ref, amount, note, int(time.time()))
+    adm.run("INSERT INTO grants (user, kind, amount, gift, wager, note, created) VALUES (?, 'add', ?, NULL, ?, ?, ?)",   # 'add' понимают и старые версии приложения
+            ref, amount, float(adm.settings().get("bonus_wager") or 0), note, int(time.time()))
     return amount
 
 
@@ -296,7 +295,7 @@ def escape(s):
 def ref_caption():
     return (f"{e('party')} <b>DuckChance</b>\n\n"
             "Игры на NFT-подарки Telegram: Plush Pepe, Durov's Cap, Heart Locket и другие.\n\n"
-            f"{e('fire')} Бесплатное яйцо каждый день: от 30 до 300 звёзд\n"
+            f"{e('fire')} Бесплатное яйцо каждый день\n"
             f"{e('cool')} Апгрейд, контракт, арена, краш\n"
             f"{e('ok')} Шанс виден до ставки")
 
@@ -419,7 +418,16 @@ def admin_stats(chat):
                f"Активных за сутки: {f(d['active_day'])} · за неделю: {f(d['active_week'])} · онлайн: {f(d['online'])}\n\n"
                f"<b>Деньги</b>\nПополнений: {f(d['payments'])} на {f(d['paid_stars'])} ⭐ (за сутки {f(d['paid_day'])} ⭐)\nЗвёзд на балансах: {f(d['balances'])} ⭐\n\n"
                f"<b>Общение</b>\nГрупп: {f(d['chats'])} · каналов: {f(d['channels'])} · личных: {f(d['dms'])}\nСообщений: {f(d['messages'])} · передач подарков: {f(d['transfers'])}\n\n"
-               f"Промокодов активировано: {f(d['promo_uses'])} · заданий выполнено: {f(d['tasks_done'])}")
+               f"Промокодов активировано: {f(d['promo_uses'])} · заданий выполнено: {f(d['tasks_done'])}" + push_line())
+
+
+def push_line():
+    try:
+        import crm
+        p = crm.stats(sys.modules["admin"], int(time.time()))
+        return f"\n\nНапоминаний за неделю: {p['sent']} · получили {p['users']} · вернулись {p['back']}"
+    except Exception:
+        return ""
 
 
 def draft_controls(admin):
@@ -557,7 +565,7 @@ def on_command(m, cmd):
     elif cmd == "profile":
         threading.Thread(target=send_profile, args=(chat, uid, m["from"]), daemon=True).start()
     elif cmd == "egg":
-        send(chat, f"{e('party')} Бесплатное яйцо раз в день: от 30 до 300 звёзд",
+        send(chat, f"{e('party')} Бесплатное яйцо раз в день",
              reply_markup=play_button("Разбить яйцо", open="egg"))
     elif cmd == "chats":
         send(chat, f"{e('love')} Личные сообщения, группы и каналы",
@@ -580,7 +588,7 @@ def on_command(m, cmd):
         with lock:
             state["muted"] = [x for x in state["muted"] if x != uid]
         save_state()
-        send(chat, f"{e('ok')} Напоминания о бесплатном яйце включены. Выключить: /stop")
+        send(chat, f"{e('ok')} Напоминания включены. Выключить: /stop")
 
 
 def on_callback(q):
@@ -591,7 +599,13 @@ def on_callback(q):
             on_admin_callback(q, data)
         return
     call("answerCallbackQuery", callback_query_id=q["id"], **({"text": "Загружаем профиль…"} if data == "profile" else {"text": "Готовим приглашение…"} if data == "invite" else {}))
-    if data == "help":
+    if data == "mute":
+        with lock:
+            if uid not in state["muted"]:
+                state["muted"].append(uid)
+        save_state()
+        send(chat, "Хорошо, больше не пишем. Передумаете: /remind")
+    elif data == "help":
         send(chat, HELP, reply_markup=play_button("Играть"))
     elif data == "profile":
         threading.Thread(target=send_profile, args=(chat, uid, q["from"]), daemon=True).start()
@@ -607,48 +621,50 @@ def on_callback(q):
             pass
 
 
-# ---------- напоминание о бесплатном яйце ----------
-def active_recently():
-    if not DB or not os.path.exists(DB):
-        return set()
-    try:
-        con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=5)
-        rows = con.execute("SELECT id FROM users WHERE seen > ?", (int(time.time()) - 20 * 3600,)).fetchall()
-        con.close()
-        return {r[0] for r in rows}
-    except Exception as err:
-        print("База недоступна для напоминаний:", err, flush=True)
-        return set()
-
-
+# ---------- умные напоминания: кому и что писать, решает server/crm.py ----------
 def remind_loop():
+    time.sleep(20)
+    ready = False
     while True:
+        adm = sys.modules.get("admin")
         try:
-            now = datetime.now(MSK)
-            today = now.strftime("%Y-%m-%d")
-            if now.hour == REMIND_HOUR and state.get("reminded") != today:
-                state["reminded"] = today
-                save_state()
-                skip = active_recently() | set(state["muted"])
-                sent = gone = 0
-                for uid in [u for u in list(state["subs"]) if u not in skip]:
-                    try:
-                        send(uid, f"{e('party')} Бесплатное яйцо готово: от 30 до 300 звёзд\n\n<i>Выключить напоминания: /stop</i>",
-                             reply_markup=play_button("Разбить яйцо", open="egg"))
-                        sent += 1
-                    except urllib.error.HTTPError as err:
-                        if err.code == 403:    # человек заблокировал бота: больше не пишем
-                            with lock:
-                                state["subs"] = [x for x in state["subs"] if x != uid]
-                            gone += 1
-                    except Exception:
-                        pass
-                    time.sleep(0.05)   # не больше 20 сообщений в секунду
-                save_state()
-                print(f"Напоминания: отправлено {sent}, заблокировали {gone}", flush=True)
+            if adm and adm.settings().get("smart_push", True) and not adm.settings().get("maintenance"):
+                import crm
+                if not ready:
+                    crm.init(adm)
+                    ready = True
+                remind_round(adm, crm)
         except Exception as err:
             print("Ошибка напоминаний:", err, flush=True)
-        time.sleep(300)
+        time.sleep(600)
+
+
+def remind_round(adm, crm):
+    sent = gone = 0
+    muted = set(state["muted"])
+    for uid in [u for u in list(state["subs"]) if u not in muted]:
+        try:
+            m = crm.plan(adm, uid, int(time.time()))
+            if not m:
+                continue
+            kb = {"inline_keyboard": [[app_btn(m["button"], open=m["open"])], [{"text": "Не писать мне", "callback_data": "mute"}]]}
+            send(uid, f"{e(m['emoji'])} {m['text']}", reply_markup=kb)
+            crm.sent(adm, uid, m, int(time.time()))
+            sent += 1
+        except urllib.error.HTTPError as err:
+            if err.code == 403:          # человек заблокировал бота: больше не пишем
+                with lock:
+                    state["subs"] = [x for x in state["subs"] if x != uid]
+                gone += 1
+            elif err.code == 429:        # Telegram просит подождать: продолжим в следующий заход
+                break
+        except Exception as err:
+            print("Напоминание не вышло:", err, flush=True)
+        time.sleep(0.05)                 # не больше 20 сообщений в секунду
+    if gone:
+        save_state()
+    if sent or gone:
+        print(f"Напоминания: отправлено {sent}, заблокировали {gone}", flush=True)
 
 
 def main():
@@ -681,7 +697,7 @@ def main():
                     ok = q.get("currency") == "XTR" and q.get("invoice_payload", "").startswith("stars_")
                     adm = sys.modules.get("admin")
                     s = adm.settings() if adm else {}
-                    closed = not adm or not s.get("deposits", True) or s.get("maintenance")
+                    closed = not adm or not adm.deposits_on(s) or s.get("maintenance")
                     why = "Счёт не распознан" if not ok else "Пополнение временно недоступно"
                     ok = ok and not closed      # без сервера звёзды некуда начислить: оплату не принимаем
                     call("answerPreCheckoutQuery", pre_checkout_query_id=q["id"], ok=ok, **({} if ok else {"error_message": why}))

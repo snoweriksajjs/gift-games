@@ -263,7 +263,7 @@
   async function betOnline() {
     const v = A.stakeValue();
     if (phase !== "bet" || my || !v || sending) return;
-    const mb = (A.live && A.live.max_bet) || 100000;
+    const L = A.live || {}, mb = Math.min(L.max_bet || 10000, L.max_win ? Math.floor(L.max_win / 2) : Infinity);
     if (v > mb) return A.toast(`Максимальная ставка ${fmt(mb)} звёзд`);
     if (v < 10) return A.toast("Минимальная ставка 10 звёзд");
     const auto = Number($("#crashAuto").value) || 0;

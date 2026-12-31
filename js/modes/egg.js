@@ -14,7 +14,9 @@
   const LO = 0.3, HI = 3, TAPS = 3;
   // множитель содержимого: LO + (HI - LO) * roll^K, среднее равно HOUSE
   const multOf = (roll) => A.rangeMult(roll, A.rtp("egg"), LO, HI);          // шансы из админки, свежие на каждое яйцо
-  const freeValue = (roll) => Math.round(30 + 270 * Math.pow(roll, 3));   // бесплатное яйцо: от 30 до 300 звёзд
+  const freeRange = () => (A.live && A.live.egg_range) || [5, 50];           // бесплатное яйцо: от и до, задаёт сервер
+  const freeValue = (roll) => { const [a, b] = freeRange(); return Math.round(a + (b - a) * Math.pow(roll, 3)); };
+  const fits = (t) => !(A.live && A.live.max_win) || t.price * HI <= A.live.max_win;   // дороже потолка выигрыша не продаём
   const today = () => A.mskDay();      // день по Москве, как на сервере
   // Перекраска стикера в цвет уровня: меняются только серые и белые цвета скорлупы,
   // утёнок (жёлтый, оранжевый) и тёмные контуры глаз остаются как есть.
@@ -108,7 +110,7 @@
     const st = A.state(), cur = egg(), t = cur ? tierOf(cur.tier) : tier;
     paint(t, cur ? cur.taps : 0);
     $("#eggBox").classList.toggle("armed", !!cur);
-    $("#eggTiers").innerHTML = TIERS.map((x) => `<button class="egg-tier ${!cur && x.id === tier.id ? "on" : ""}" data-tier="${x.id}" ${cur ? "disabled" : ""}
+    $("#eggTiers").innerHTML = TIERS.filter(fits).map((x) => `<button class="egg-tier ${!cur && x.id === tier.id ? "on" : ""}" data-tier="${x.id}" ${cur ? "disabled" : ""}
       style="--t1:${x.c1};--t2:${x.c2}"><span class="mini" data-mini="${x.id}"></span><span>${x.short || x.name}</span><b>${STAR}${fmtS(x.price)}</b></button>`).join("");
     // что может выпасть: подарки на разных точках диапазона
     const seen = new Set(), drops = [];
@@ -117,7 +119,7 @@
       if (g && !seen.has(g.id)) { seen.add(g.id); drops.push(g); }
     }
     $("#eggDrops").innerHTML = t.price ? drops.map((g) => `<span class="drop">${A.chip(g, "sm")}<i>${fmtS(g.price)}</i></span>`).join("")
-      : `<span class="hint">Звёзды от 30 до 300</span>`;
+      : `<span class="hint">Звёзды от ${freeRange()[0]} до ${freeRange()[1]}</span>`;
     mountMinis();
     $("#eggName").textContent = t.name + " яйцо";
     $("#eggHint").innerHTML = cur
@@ -176,7 +178,7 @@
     A.log({ mode: "egg", win: free || m >= 1, bet: t.price, id: r.gift ? r.gift.id : null, mult: m, ...round,
       text: free ? `Бесплатное яйцо, внутри ${fmt(r.value)} звёзд` : `${t.name} яйцо за ${fmt(t.price)} звёзд, множитель ${xf(m)}` });
     hatching = false; A.busy = false;
-    A.showPrize({ gift: r.gift, uid: r.uid, stars: r.stars, sub: free ? "бесплатное яйцо" : xf(m) });
+    A.showPrize({ gift: r.gift, uid: r.uid, stars: r.stars, sub: free ? `бесплатное яйцо${A.live && A.live.bonus_wager ? ` · отыгрыш ×${A.live.bonus_wager}` : ""}` : xf(m) });
     box.classList.remove("hatch");
     render();
   }

@@ -32,9 +32,13 @@ def _fetch(url):
     """Скачивает картинку один раз и хранит в кэше."""
     path = os.path.join(CACHE, hashlib.sha1(url.encode()).hexdigest()[:20])
     if not os.path.exists(path):
+        if not url.startswith("https://"):
+            raise ValueError("адрес картинки не https")
         req = urllib.request.Request(url, headers={"User-Agent": "DuckChanceBot"})
         with urllib.request.urlopen(req, timeout=15) as r:
-            data = r.read()
+            data = r.read(8_000_001)
+        if len(data) > 8_000_000:
+            raise ValueError("картинка слишком большая")
         with open(path, "wb") as f:
             f.write(data)
     return Image.open(path).convert("RGBA")

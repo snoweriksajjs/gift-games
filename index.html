@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="style.css?v=69" />
-  <link rel="stylesheet" href="glass.css?v=13" />
+  <link rel="stylesheet" href="glass.css?v=14" />
   <link rel="stylesheet" href="winter.css?v=4" />
   <script>/* ny: новогоднее оформление, те же даты, что NY в js/core.js */ (() => { const m = new Date().getMonth(); if (m === 11 || m < 2) document.documentElement.classList.add("ny"); })();</script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -188,7 +188,7 @@
 
     <!-- ===== Задания ===== -->
     <main class="page" id="pageTasks" hidden>
-      <div class="hero"><span class="duck xl" data-duck="game" data-ny="presents" data-loop></span><h1>Задания</h1><p>Звёзды за выполнение</p></div>
+      <div class="hero"><span class="duck xl" data-duck="game" data-ny="presents" data-loop></span><h1>Задания</h1><p id="taskSub">Звёзды за выполнение</p></div>
       <section class="card promo-card">
         <span class="duck" data-duck="gift"></span>
         <div class="promo-main"><b>Промокод</b><span>Введите код и получите приз</span></div>
@@ -267,6 +267,7 @@
   </div>
 
   <nav class="tabs" id="tabs" aria-label="Разделы">
+    <i class="tab-drop" id="tabDrop" aria-hidden="true"></i>
     <button class="tab on" data-tab="pageUp" aria-current="page"><span class="duck " data-duck="game"></span><span>Игры</span></button>
     <button class="tab" data-tab="pageTasks"><span class="duck " data-duck="star"></span><span>Задания</span><i class="dot" id="taskDot" hidden></i></button>
     <button class="tab" data-tab="pageChats"><span class="duck " data-duck="hi"></span><span>Чаты</span><i class="dot" id="chatDot" hidden></i></button>
@@ -533,16 +534,16 @@
 
   <canvas class="fx" id="fx" aria-hidden="true"></canvas>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="gifts.js?v=53"></script>
-  <script src="js/core.js?v=67"></script>
-  <script src="js/modes/classic.js?v=61"></script>
+  <script src="gifts.js?v=54"></script>
+  <script src="js/core.js?v=68"></script>
+  <script src="js/modes/classic.js?v=62"></script>
   <script src="js/modes/contract.js?v=51"></script>
-  <script src="js/modes/arena.js?v=52"></script>
-  <script src="js/modes/crash.js?v=52"></script>
-  <script src="js/modes/egg.js?v=51"></script>
-  <script src="js/social.js?v=56"></script>
+  <script src="js/modes/arena.js?v=53"></script>
+  <script src="js/modes/crash.js?v=53"></script>
+  <script src="js/modes/egg.js?v=52"></script>
+  <script src="js/social.js?v=57"></script>
   <script src="js/profile.js?v=62"></script>
-  <script src="js/admin.js?v=57"></script>
+  <script src="js/admin.js?v=58"></script>
   <script src="winter.js?v=2"></script>
   <script>App.start();</script>
 </body>

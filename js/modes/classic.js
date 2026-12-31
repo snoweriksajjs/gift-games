@@ -12,7 +12,10 @@
   // дальше каждый оборот с шансом 40% удваивает ещё раз, промах — забираете последний. Ожидаемая стоимость страйка
   // вычитается из обычного шанса, поэтому отдача апгрейда та же.
   const STRIKE = { show: 0.1, p: 0.4, max: 8, wMin: 0.03, wMax: 0.08, minChance: 0.08 };
-  const maxPrice = () => (A.Cat ? A.Cat.maxPrice() : 0);
+  // потолок выигрыша за раунд из админки: дороже него только то, что лежит на складе
+  const topWin = () => (A.live && A.live.max_win) || Infinity;
+  const allowed = (g) => g.price <= topWin() || ((A.live && A.live.big_stock) || []).includes(g.ci);
+  const maxPrice = () => Math.min(topWin(), A.Cat ? A.Cat.maxPrice() : 0);
   const strikeKmax = (price) => { let k = 0; while (k < STRIKE.max && price * 2 ** (k + 1) <= maxPrice()) k++; return k; };
   const strikeMult = (kmax) => {
     if (kmax < 1) return 1;
@@ -57,7 +60,7 @@
     } else {
       [lo, hi] = priceRange === "all" ? [0, Infinity] : priceRange.split("-").map((x) => (x === "" ? Infinity : Number(x)));
     }
-    const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit });
+    const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit, ok: allowed });
     const opt = (s) => {
       if (!(v > 0)) return {};
       const c = chanceFor(v, s.price);
@@ -204,7 +207,7 @@
         const v = A.stakeValue(); if (!v) return A.toast("Сначала выберите ставку");
         const requestedChance = Number(b.dataset.chance) / 100;
         const want = requestedChance ? v * A.rtp("classic") / requestedChance : v * Number(b.dataset.m);
-        const best = A.Cat.near(want, v);
+        const best = A.Cat.near(want, v, allowed);
         if (!best) return A.toast("Нет подарка дороже ставки");
         const real = best.price / v, m = Number(b.dataset.m);
         if (chanceFor(v, best.price) < MIN_CHANCE) return A.toast("Нет подходящей цели с шансом от 1%");

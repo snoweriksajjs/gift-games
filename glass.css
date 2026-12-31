@@ -127,9 +127,13 @@ body:has(#pageProfile.on) .winter-snow { z-index: -1; }
   box-shadow: 0 14px 34px rgba(0, 0, 0, .55), 0 0 22px -12px rgba(255, 255, 255, .3);
 }
 .tab { border-radius: 28px; font-size: 11px; }
-.tab::before { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; transform: scale(.8); transition: opacity .22s, transform .3s cubic-bezier(.3, 1.4, .5, 1);
-  background: rgba(255, 255, 255, .11); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .18), 0 0 16px -8px rgba(255, 255, 255, .35); }
-.tab.on::before { opacity: 1; transform: none; }
+/* капля: одна на всю панель, её двигает пружина в js/core.js. Под пальцем раздувается, на лету вытягивается */
+.tab-drop { position: absolute; left: 0; top: 5px; height: 56px; border-radius: 28px; pointer-events: none; will-change: transform; opacity: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .08));
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .2), inset 0 1px 1px rgba(255, 255, 255, .22), inset 0 -6px 10px -8px rgba(255, 255, 255, .25); }
+.tab-drop.ready { opacity: 1; }
+.tabs { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tab { transition: color .2s; }
 .tab > * { position: relative; }
 .tab.on { color: #fff; }
 .tab .duck { filter: grayscale(.45); opacity: .85; }
@@ -140,7 +144,7 @@ body:has(#pageProfile.on) .winter-snow { z-index: -1; }
 @media (prefers-reduced-transparency: reduce) {
   .tabs, #profSheet, #pageProfile .list, #pageProfile .tgp-info, #pageProfile .tgp-tabs { background: #1d1e23; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-@media (prefers-reduced-motion: reduce) { .tab::before, #pageProfile button { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { #pageProfile button { transition: none !important; } }
 
 /* ================= все остальные экраны ================= */
 body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;

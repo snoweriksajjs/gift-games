@@ -9,7 +9,6 @@
 import hashlib, json, math, os, secrets, threading, time
 
 import bank
-import catalog
 
 G = {}
 lock = threading.RLock()
@@ -22,7 +21,7 @@ ARENA_FLY_MS = 8000              # полёт мяча одинаковый у �
 
 
 def max_bet():
-    return int(G["admin"].settings().get("max_bet") or 100000)
+    return int(G["admin"].settings().get("max_bet") or 10000)
 
 
 MIN_BET = 10     # меньше нельзя: на 1–9 звёздах округление выплаты вниз заметно съедает выигрыш
@@ -46,8 +45,9 @@ def bind(g):
         G["db"].execute("CREATE TABLE IF NOT EXISTS live_bets (user INTEGER, mode TEXT, round INTEGER, stars INTEGER, gifts TEXT, at INTEGER)")
         for b in [dict(r) for r in G["db"].execute("SELECT rowid AS rid, * FROM live_bets").fetchall()]:
             try:
-                bank.refund(b["user"], b["stars"], json.loads(b["gifts"] or "[]"), "раунд прерван, ставка возвращена")
-                G["db"].execute("DELETE FROM live_bets WHERE rowid=?", (b["rid"],))
+                with bank.tx():
+                    bank.refund(b["user"], b["stars"], json.loads(b["gifts"] or "[]"), "раунд прерван, ставка возвращена")
+                    G["db"].execute("DELETE FROM live_bets WHERE rowid=?", (b["rid"],))
             except Exception as e:      # строка остаётся: вернём при следующем запуске
                 print("Не вернул ставку", b, repr(e), flush=True)
     threading.Thread(target=loop, daemon=True).start()
@@ -165,9 +165,13 @@ def crash_cash(uid, at):
     b = crash["bets"].get(uid)
     if not b or b["cashed"]:
         return None
-    cashed = round(at, 2)
+    cashed = round(min(at, b.get("cap") or at), 2)
     value = int(b["bet"] * cashed)
-    b["grant"], b["held"] = give_win(uid, value, f"Краш ×{cashed:.2f}".replace(".", ","))
+    with bank.tx():               # выигрыш и закрытие ставки вместе: после перезапуска сервера ставка не вернётся второй раз
+        grant, held = give_win(uid, value, f"Краш ×{cashed:.2f}".replace(".", ","))
+        bet_close("crash", crash["id"], uid)
+        bank.bump(uid, bestCrash=cashed)
+    b["grant"], b["held"] = grant, held
     b["cashed"] = cashed          # только после записи выигрыша: если запись не прошла, вывод можно повторить
     try:
         to_feed(uid, "crash", value, cashed)
@@ -186,9 +190,10 @@ def crash_tick(t):
     elif ph == "fly":
         m = crash_m(t)
         for uid, b in list(crash["bets"].items()):           # автовывод
-            if not b["cashed"] and b["auto"] and b["auto"] <= min(m, crash["cp"]) and b["auto"] < crash["cp"]:
+            auto = min(x for x in (b["auto"] or 1e9, b.get("cap") or 1e9))      # свой автовывод или потолок выигрыша
+            if not b["cashed"] and auto <= m and auto < crash["cp"]:
                 try:
-                    crash_cash(uid, b["auto"])
+                    crash_cash(uid, auto)
                 except Exception as e:        # сбой одной ставки не останавливает раунд, попробуем на следующем шаге
                     report("автовывод", e)
         if t >= crash["crash_at"]:
@@ -247,8 +252,11 @@ def arena_tick(t):
         payout = int(total * arena["rtp"])
         w = arena["players"][wi]
         with bank.tx():       # выигрыш и закрытие ставок одной операцией: если запись не прошла, раунд повторит попытку
+            for p in arena["players"]:
+                bank.count_wager(p["id"], p["value"])
             grant, held = give_win(w["id"], payout, f"Арена, банк {total}")
             bet_close("arena", arena["id"])
+            bank.bump(w["id"], arenaWins=1)
         arena.update({"phase": "play", "play_at": t, "winner": wi, "payout": payout, "total": total, "grant": grant, "held": held})
         try:
             to_feed(w["id"], "arena", payout, payout / max(1, w["value"]))
@@ -267,7 +275,7 @@ def arena_state(uid):
     a = arena
     out = {"now": now_ms(), "id": a["id"], "phase": a["phase"], "hash": a["hash"], "ends_at": a["ends_at"], "play_at": a["play_at"],
            "fly_ms": ARENA_FLY_MS, "show_ms": ARENA_SHOW_MS,
-           "players": [{**card(p["id"]), "value": p["value"], "gifts": p["gifts"]} for p in a["players"]], "history": arena_hist[:10]}
+           "players": [{**card(p["id"]), "value": p["value"], "gifts": p["gifts"][:10]} for p in a["players"]], "history": arena_hist[:10]}
     if a["phase"] == "play":
         out.update({"winner": a["winner"], "seed": a["seed"], "payout": a["payout"], "total": a["total"], "rtp": a["rtp"]})
         if a["players"][a["winner"]]["id"] == uid:
@@ -289,10 +297,6 @@ def loop():
         time.sleep(0.1)
 
 
-def clean_gifts(gifts):
-    return [g for g in (gifts or []) if isinstance(g, str) and G["GIFT_ID"].match(g)][:10]
-
-
 def handle(method, p, uid, body, query, now):
     if not p or p[0] not in ("crash", "arena", "feed", "online"):
         return None
@@ -311,10 +315,12 @@ def handle(method, p, uid, body, query, now):
                 raise err(400, "bad auto")
             if auto >= 1000:                         # точка краша не выше ×1000: такой автовывод не сработал бы никогда
                 raise err(400, "auto too high")
-            bet, stars, gifts = bank.charge(uid, body, MIN_BET, max_bet())
-            bet_open(uid, "crash", crash["id"], stars, gifts)
+            top = bank.max_win()
+            with bank.tx():
+                bet, stars, gifts = bank.charge(uid, body, MIN_BET, min(max_bet(), top // 2) if top else max_bet())
+                bet_open(uid, "crash", crash["id"], stars, gifts)
             crash["bets"][uid] = {"bet": bet, "auto": round(auto, 2) if auto >= 1.01 else 0, "cashed": None,
-                                  "gift": (gifts or [None])[0]}
+                                  "cap": math.floor(top / bet * 100) / 100 if top else 0, "gift": (gifts or [None])[0]}
             G["admin"].ref_activate(uid)          # первая ставка друга: бонус пригласившему
             return crash_state(uid)
         if p == ["crash", "cashout"] and method == "POST":
@@ -338,9 +344,10 @@ def handle(method, p, uid, body, query, now):
                 raise err(409, "already in")
             if len(arena["players"]) >= 12:
                 raise err(409, "room full")
-            value, stars, gifts = bank.charge(uid, body, MIN_BET, max_bet())
-            bet_open(uid, "arena", arena["id"], stars, gifts)
-            arena["players"].append({"id": uid, "value": value, "stars": stars, "gifts": gifts[:10]})
+            with bank.tx():
+                value, stars, gifts = bank.charge(uid, body, MIN_BET, max_bet(), count=False)
+                bet_open(uid, "arena", arena["id"], stars, gifts)
+            arena["players"].append({"id": uid, "value": value, "stars": stars, "gifts": gifts})
             G["admin"].ref_activate(uid)
             if arena["phase"] == "wait":
                 arena.update({"phase": "gather", "ends_at": now_ms() + ARENA_GATHER_MS})
@@ -354,11 +361,12 @@ def handle(method, p, uid, body, query, now):
             rid = arena["id"]
             if not me:
                 raise err(409, "not in")
+            with bank.tx():               # сначала база: если запись не прошла, игрок остаётся в раунде со ставкой
+                bank.refund(uid, me["stars"], me["gifts"], "возврат ставки на арене")
+                bet_close("arena", rid, uid)
             arena["players"].remove(me)
             if not arena["players"]:
                 arena_new()
-            bank.refund(uid, me["stars"], me["gifts"], "возврат ставки на арене")
-            bet_close("arena", rid, uid)
             with G["lock"]:
                 st = bank.state(uid)
             return {"ok": True, "value": me["value"], "state": st}
@@ -372,14 +380,8 @@ def handle(method, p, uid, body, query, now):
             mode = body.get("mode")
             if mode not in ("classic", "streak", "contract", "egg"):
                 raise err(400, "bad mode")
-            value, mult = body.get("value"), body.get("mult") or 0
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 1 <= value <= 10 ** 7:
-                raise err(400, "bad value")
-            if isinstance(mult, bool) or not isinstance(mult, (int, float)) or not math.isfinite(mult) or not 0 <= mult <= 10000:
-                raise err(400, "bad mult")
-            gift = (clean_gifts([body.get("gift")]) or [None])[0]
-            if gift and not catalog.parse(gift):
-                gift = None
-            to_feed(uid, mode, int(value), float(mult) or None, gift)
+            w = bank.last_win.pop(uid, None)       # сумму, множитель и подарок знает сервер: присланным числам не верим
+            if w and w["mode"] == mode:
+                to_feed(uid, mode, w["value"], w["mult"], w["gift"])
             return {"ok": True}
     raise err(404, "not found")

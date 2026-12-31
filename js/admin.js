@@ -145,13 +145,6 @@
         <div class="adm-kpi ${u.rtp ? "gold" : ""}"><b>${Math.round(u.rtp_base * 100)}%</b><span>RTP по настройке${u.rtp ? " (свой)" : ""}</span></div>
         <div class="adm-kpi ${u.wagered && u.won / u.wagered > u.rtp_base ? "bad" : "ok"}"><b>${u.wagered ? factRtp(u) : "—"}</b><span>фактический RTP</span></div></div>
       <p class="adm-note">Фактический RTP: выиграно ${STAR}${fmt(u.won)} из поставленных ${STAR}${fmt(u.wagered)}. На коротком отрезке он сильно скачет, к настройке приближается после сотен игр.</p>
-      ${H(`Шансы игрока ${u.rtp ? `<i class="adm-tag rtp">свои</i>` : `<i class="adm-tag">как у всех</i>`}`, "mind")}
-      <section class="list adm-form">
-        <div class="adm-mode"><span class="grow"><b>Общий RTP игрока</b></span><input id="auRtpAll" type="number" inputmode="numeric" min="0" max="100" placeholder="${Math.round(u.rtp_base * 100)}" value="${u.rtp && u.rtp.all != null ? Math.round(u.rtp.all * 100) : ""}"><i>%</i></div>
-        ${Object.keys(MODES).map((m) => `<div class="adm-mode"><span class="grow">${MODES[m]}</span><input type="number" inputmode="numeric" min="0" max="100" data-urtp="${m}" placeholder="${Math.round(u.rtp_effective[m] * 100)}" value="${u.rtp && u.rtp.modes && u.rtp.modes[m] != null ? Math.round(u.rtp.modes[m] * 100) : ""}"><i>%</i></div>`).join("")}
-        <p class="adm-note">Серым показано, что действует сейчас. Пустое поле: режим берёт общий RTP игрока, а если его нет, общие настройки. У игрока меняется в течение минуты.</p>
-        <div class="adm-btns"><button data-act="rtp" class="main">Сохранить шансы</button>${u.rtp ? `<button data-act="rtpreset">Как у всех</button>` : ""}</div>
-      </section>
       ${H("Баланс", "money")}
       <section class="list adm-form"><div class="adm-row2"><input id="auAmount" type="number" inputmode="numeric" placeholder="Сумма"><input id="auWager" type="number" inputmode="decimal" placeholder="Отыгрыш ×"></div>
         <input id="auNote" placeholder="Подпись для игрока, например «Бонус от админа»">
@@ -512,7 +505,7 @@
         <label class="row pn-row"><span class="grow">Рыночные цены (Fragment)</span><input type="checkbox" class="sw" data-k="market_prices" ${s.market_prices !== false ? "checked" : ""}></label>
       </section>
       <section class="list adm-form">
-        <label class="adm-lab">Курс звезды для пересчёта, $ за 1 ⭐</label><input id="asStar" type="number" inputmode="decimal" step="0.001" value="${s.star_usd || 0.015}">
+        <label class="adm-lab">Курс звезды для пересчёта, $ за 1 ⭐</label><input id="asStar" type="number" inputmode="decimal" step="0.001" value="${s.star_usd || 0.013}">
         <p class="adm-note">${s.prices_date ? `Цены за ${esc(s.prices_date)}, загружено ${new Date((s.prices_at || 0) * 1000).toLocaleString("ru-RU")}. ` : "Цены ещё не загружались. "}Сервер обновляет их каждые 3 часа из открытых данных Fragment (минимальная цена коллекции).</p>
         <div class="adm-btns"><button data-act="prices">Обновить цены сейчас</button></div>
       </section>
@@ -520,15 +513,20 @@
       <section class="list">
         <label class="row pn-row"><span class="grow">Пополнение (звёзды и крипта)</span><input type="checkbox" class="sw" data-k="deposits" ${s.deposits ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Бесплатное яйцо раз в день</span><input type="checkbox" class="sw" data-k="free_egg" ${s.free_egg ? "checked" : ""}></label>
+        <label class="row pn-row"><span class="grow">Умные напоминания в боте</span><input type="checkbox" class="sw" data-k="smart_push" ${s.smart_push !== false ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Технические работы</span><input type="checkbox" class="sw" data-k="maintenance" ${s.maintenance ? "checked" : ""}></label>
         <label class="row pn-row"><span class="grow">Передача подарков между игроками</span><input type="checkbox" class="sw" data-k="transfers" ${s.transfers !== false ? "checked" : ""}></label>
       </section>
+      <p class="adm-note">Пополнение само закрыто, пока не подключён аккаунт подарков или пуст склад.</p>
       <section class="list adm-form">
         <label class="adm-lab">Текст на экране техработ</label><input id="asMaint" value="${esc(s.maint_text)}" maxlength="200">
         <label class="adm-lab">Надпись на кнопке вывода (пока аккаунт подарков не подключён)</label><input id="asWd" value="${esc(s.withdraw_note)}" maxlength="200">
         <label class="adm-lab">Бонус за приглашённого друга, звёзд</label><input id="asRef" type="number" inputmode="numeric" value="${s.ref_bonus}">
-        <label class="adm-lab">Максимальная ставка в Краше и на Арене, звёзд</label><input id="asMaxBet" type="number" inputmode="numeric" value="${s.max_bet || 100000}">
-        <label class="adm-lab">Онлайн-выигрыш больше этой суммы ждёт вашей проверки, звёзд</label><input id="asHold" type="number" inputmode="numeric" value="${s.hold_over || 50000}">
+        <label class="adm-lab">Отыгрыш бесплатных звёзд, ×</label><input id="asWager" type="number" inputmode="decimal" value="${s.bonus_wager ?? 7}">
+        <label class="adm-lab">Вывод открыт после пополнения на, звёзд (0: всем)</label><input id="asMinDep" type="number" inputmode="numeric" value="${s.withdraw_min_dep ?? 100}">
+        <label class="adm-lab">Потолок выигрыша за раунд, звёзд. Ставьте около 5% банка (0: без потолка)</label><input id="asMaxWin" type="number" inputmode="numeric" value="${s.max_win ?? 10000}">
+        <label class="adm-lab">Максимальная ставка в Краше и на Арене, звёзд</label><input id="asMaxBet" type="number" inputmode="numeric" value="${s.max_bet || 10000}">
+        <label class="adm-lab">Онлайн-выигрыш больше этой суммы ждёт вашей проверки, звёзд</label><input id="asHold" type="number" inputmode="numeric" value="${s.hold_over || 5000}">
         <label class="adm-lab">Сколько подарков игрок может передать за сутки</label><input id="asTrDay" type="number" inputmode="numeric" value="${s.transfers_day ?? 10}">
       </section>
       <div class="adm-btns"><button data-act="save" class="main">Сохранить</button></div>`;
@@ -546,8 +544,8 @@
       const flags = {};
       all("[data-k]", body()).forEach((i) => (flags[i.dataset.k] = i.checked));
       try {
-        await api("POST", "/api/admin/settings", { rtp: Number($("#asRtp").value) / 100, modes, ...flags, star_usd: Number($("#asStar").value) || 0.015, maint_text: $("#asMaint").value, withdraw_note: $("#asWd").value, ref_bonus: Number($("#asRef").value) || 0,
-          max_bet: Number($("#asMaxBet").value) || 100000, hold_over: Number($("#asHold").value) || 50000, transfers_day: Number($("#asTrDay").value) || 0 });
+        await api("POST", "/api/admin/settings", { rtp: Number($("#asRtp").value) / 100, modes, ...flags, star_usd: Number($("#asStar").value) || 0.013, maint_text: $("#asMaint").value, withdraw_note: $("#asWd").value, ref_bonus: Number($("#asRef").value) || 0,
+          max_bet: Number($("#asMaxBet").value) || 10000, hold_over: Number($("#asHold").value) || 5000, max_win: Number($("#asMaxWin").value) || 0, bonus_wager: Number($("#asWager").value) || 0, withdraw_min_dep: Number($("#asMinDep").value) || 0, transfers_day: Number($("#asTrDay").value) || 0 });
         hap.win(); toast("Настройки сохранены");
       } catch (er) { fail(er); }
     };

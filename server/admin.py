@@ -4,24 +4,28 @@
 Баланс и подарки живут на устройстве игрока, поэтому изменения доходят до него «выдачами»:
 сервер ставит выдачу в очередь, приложение забирает её при следующей синхронизации (каждую ровно один раз).
 """
-import json, os, random, re, string, sys, threading, time
+import json, os, random, re, secrets, string, sys, threading, time
 
 G = {}           # общие функции и константы из app.py
 ADMINS = set(int(x) for x in os.environ.get("ADMIN_IDS", "8083284748").split(",") if x.strip().isdigit())
 
 DEFAULTS = {
-    "rtp": 0.95,                 # доля ставок, которая в среднем возвращается игрокам
+    "rtp": 0.85,                 # доля ставок, которая в среднем возвращается игрокам
     "modes": {},                 # своя доля для режима: {"crash": 0.93}
     "deposits": True,            # пополнение звёздами
     "free_egg": True,            # бесплатное яйцо раз в день
-    "ref_bonus": 100,            # звёзд за приглашённого друга
+    "ref_bonus": 10,             # звёзд за приглашённого друга
     "maintenance": False,        # технические работы: приложение закрыто для всех, кроме админов
     "maint_text": "Скоро вернёмся",
     "withdraw_note": "Вывод подарков скоро",
     "market_prices": True,       # брать цены подарков с рынка (Fragment)
-    "star_usd": 0.015,           # сколько долларов стоит одна звезда при пересчёте цен
-    "max_bet": 100000,           # самая большая ставка в Краше и на Арене
-    "hold_over": 50000,          # выигрыш в онлайн-режимах больше этой суммы ждёт подтверждения админа
+    "star_usd": 0.013,           # сколько долларов стоит одна звезда при пересчёте цен: столько Telegram платит разработчику
+    "max_bet": 10000,            # самая большая ставка в Краше и на Арене
+    "hold_over": 5000,           # выигрыш в онлайн-режимах больше этой суммы ждёт подтверждения админа
+    "max_win": 10000,            # потолок выигрыша за раунд против казино, около 5% банка (0: без потолка)
+    "bonus_wager": 7,            # отыгрыш бесплатных звёзд: при отдаче 85% бонус за ×7 возвращается казино
+    "withdraw_min_dep": 100,     # вывод открыт тем, кто внёс хотя бы столько звёзд (0: всем)
+    "smart_push": True,          # умные напоминания бота (server/crm.py)
     "transfers": True,           # передача подарков между игроками
     "transfers_day": 10,         # сколько подарков игрок может передать за сутки
     "nft_account": "waynedeveloper",   # username аккаунта подарков: ставится сам при входе во вкладке NFT
@@ -82,6 +86,7 @@ def record_payment(uid, stars, payload, charge):
 
 
 # ---------- рефералка: бонус после первой ставки или пополнения друга ----------
+REF_DAY = 20            # оплаченных приглашений в сутки на одного человека
 _no_ref = set()        # игроки без ожидающего бонуса: не спрашиваем базу на каждой ставке
 
 
@@ -105,13 +110,16 @@ def ref_activate(friend):
         if not r:
             _no_ref.add(friend)
             return 0
+        paid = G["db"].execute("SELECT COUNT(*) n FROM referrals WHERE ref=? AND paid>?", (r["ref"], now - 86400)).fetchone()["n"]
+        if paid >= REF_DAY:         # накрутка пустыми аккаунтами: остальное начислится, когда друг сыграет в другой день
+            return 0
         if G["db"].execute("UPDATE referrals SET paid=? WHERE friend=? AND paid IS NULL", (now, friend)).rowcount != 1:
             return 0
         ref, note = r["ref"], f"За приглашённого друга #{friend}"
         if amount <= 0 or G["db"].execute("SELECT 1 FROM grants WHERE user=? AND note=?", (ref, note)).fetchone():
             return 0
-        G["db"].execute("INSERT INTO grants (user, kind, amount, gift, wager, note, created) VALUES (?, 'add', ?, NULL, 0, ?, ?)",
-                        (ref, amount, note, now))
+        G["db"].execute("INSERT INTO grants (user, kind, amount, gift, wager, note, created) VALUES (?, 'add', ?, NULL, ?, ?, ?)",
+                        (ref, amount, float(settings().get("bonus_wager") or 0), note, now))
     _no_ref.add(friend)
     name = G["user_card"](friend)["name"]
 
@@ -170,7 +178,7 @@ def refresh_prices():
     with urllib.request.urlopen(req, timeout=20) as r:
         data = json.load(r)
     floors_src = dict(data.get("floors") or [])
-    star = float(s.get("star_usd") or 0.015)
+    star = float(s.get("star_usd") or 0.013)
     floors = {}
     for name in catalog.base_floors():
         f = floors_src.get(_slug(name))
@@ -215,6 +223,7 @@ def log(admin, action, data):
 
 
 def personal_rtp(uid):
+    return None                  # шансы у всех одинаковые, личные больше не действуют
     r = q1("SELECT rtp FROM users WHERE id=?", uid)
     try:
         return json.loads(r["rtp"]) if r and r.get("rtp") else None
@@ -239,7 +248,14 @@ def effective_rtp(s, mine):
     return first(mine.get("all"), s["rtp"]), out
 
 
+def deposits_on(s=None):
+    """Звёзды и крипту принимаем, только если есть чем платить: аккаунт подарков подключён и на складе что-то лежит."""
+    s, nft = s or settings(), sys.modules.get("nft")
+    return bool(s.get("deposits", True) and nft and nft.public()["withdraw"] and nft.free_stock())
+
+
 def public_config(uid):
+    import bank
     s = settings()
     base, modes = effective_rtp(s, personal_rtp(uid))
     tasks = q("SELECT id, title, kind, target, reward FROM tasks WHERE active=1 ORDER BY id")
@@ -248,7 +264,9 @@ def public_config(uid):
         t["done"] = t["id"] in done
     floors = s.get("floors") if s.get("market_prices", True) and isinstance(s.get("floors"), dict) else None
     return {"floors": floors, "prices_date": s.get("prices_date") if floors else "",
-            "rtp": base, "modes": modes, "deposits": s["deposits"], "free_egg": s["free_egg"], "ref_bonus": s["ref_bonus"],
+            "rtp": base, "modes": modes, "deposits": deposits_on(s), "free_egg": s["free_egg"], "ref_bonus": s["ref_bonus"],
+            "max_win": bank.max_win(), "big_stock": bank.big_stock(), "egg_range": bank.FREE_EGG,
+            "task_rewards": {k: v[0] for k, v in bank.TASKS.items() if v[0] is not None}, "bonus_wager": bank.bonus_wager(),
             "max_bet": s["max_bet"], "transfers": s["transfers"],
             "maintenance": s["maintenance"] and uid not in ADMINS, "maint_text": s["maint_text"], "withdraw_note": s["withdraw_note"],
             "tasks": tasks, "admin": uid in ADMINS, "nft": sys.modules["nft"].public() if "nft" in sys.modules else None,
@@ -333,7 +351,18 @@ def broadcast(admin, text, photo, button, test):
 
 
 def gen_code():
-    return "DUCK-" + "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+    return "DUCK-" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+
+
+def guard(uid):
+    """Забаненный и все во время техработ ничего не загружают (загрузка файлов идёт мимо handle)."""
+    if uid in ADMINS:
+        return
+    u = q1("SELECT banned FROM users WHERE id=?", uid)
+    if u and u.get("banned"):
+        raise err(403, "banned")
+    if settings().get("maintenance"):
+        raise err(503, "maintenance")
 
 
 # ---------- обработчик ----------
@@ -398,6 +427,7 @@ def handle(method, p, uid, body, query, now):
             if G["db"].execute("INSERT OR IGNORE INTO task_done (task, user, at) VALUES (?, ?, ?)", (t["id"], uid, now)).rowcount != 1:
                 raise err(409, "done")
             bank.move(uid, int(t["reward"] or 0), f"задание {t['id']}")
+            bank.add_wager(uid, int(t["reward"] or 0))
             return {"reward": t["reward"], "state": bank.state(uid)}
 
     # ---- выдачи от админа ----
@@ -447,7 +477,7 @@ def handle(method, p, uid, body, query, now):
         for r in rows:
             uu = q1("SELECT balance, banned, username, rtp, wagered, won FROM users WHERE id=?", r["id"])
             out.append(G["user_card"](r["id"]) | {"balance": uu["balance"] or 0, "banned": bool(uu["banned"]), "tg_username": uu["username"] or "",
-                                                 "own_rtp": bool(uu["rtp"]), "wagered": uu["wagered"] or 0, "won": uu["won"] or 0})
+                                                 "own_rtp": False, "wagered": uu["wagered"] or 0, "won": uu["won"] or 0})
         return {"users": out, "total": (q1("SELECT COUNT(*) n FROM users") or {}).get("n", 0)}
 
     if len(a) >= 2 and a[0] == "user":
@@ -467,6 +497,7 @@ def handle(method, p, uid, body, query, now):
             log(uid, "grant", {"user": tid, "kind": kind, "amount": amount, "gift": gift})
             return {"ok": True}
         if a[2:] == ["rtp"] and method == "POST":      # личные шансы игрока
+            raise err(410, "same odds for everyone")
             if body.get("reset"):
                 run("UPDATE users SET rtp=NULL WHERE id=?", tid)
                 log(uid, "rtp", {"user": tid, "reset": True})
@@ -510,19 +541,25 @@ def handle(method, p, uid, body, query, now):
             s["rtp"] = round(num(body["rtp"], 0, 1, 0.95), 3)
         if isinstance(body.get("modes"), dict):
             s["modes"] = {m: round(num(v, 0, 1, 0.95), 3) for m, v in body["modes"].items() if m in MODES and v is not None and v != ""}
-        for k in ("deposits", "free_egg", "maintenance", "transfers"):
+        for k in ("deposits", "free_egg", "maintenance", "transfers", "smart_push"):
             if k in body:
                 s[k] = bool(body[k])
         if "market_prices" in body:
             s["market_prices"] = bool(body["market_prices"])
         if "star_usd" in body:
-            s["star_usd"] = round(num(body["star_usd"], 0.001, 1, 0.015), 4)
+            s["star_usd"] = round(num(body["star_usd"], 0.001, 1, 0.013), 4)
         if "ref_bonus" in body:
             s["ref_bonus"] = int(num(body["ref_bonus"], 0, 100000, 100))
         if "max_bet" in body:
-            s["max_bet"] = int(num(body["max_bet"], 10, 10**9, 100000))
+            s["max_bet"] = int(num(body["max_bet"], 10, 10**9, 10000))
         if "hold_over" in body:
-            s["hold_over"] = int(num(body["hold_over"], 100, 10**9, 50000))
+            s["hold_over"] = int(num(body["hold_over"], 100, 10**9, 5000))
+        if "max_win" in body:
+            s["max_win"] = int(num(body["max_win"], 0, 10**9, 10000))
+        if "bonus_wager" in body:
+            s["bonus_wager"] = round(num(body["bonus_wager"], 0, 50, 7), 1)
+        if "withdraw_min_dep" in body:
+            s["withdraw_min_dep"] = int(num(body["withdraw_min_dep"], 0, 10**6, 100))
         if "transfers_day" in body:
             s["transfers_day"] = int(num(body["transfers_day"], 0, 1000, 10))
         for k in ("maint_text", "withdraw_note"):

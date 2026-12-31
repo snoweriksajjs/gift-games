@@ -305,9 +305,9 @@ def mine(uid):
     with G["lock"]:
         av = availability(uid)
         w = bank.wallet(uid)
-    wg = json.loads(w["wager"] or "null") if w else None
-    left = max(0, int((wg or {}).get("need", 0) - (wg or {}).get("done", 0)))
-    return {"items": [{"uid": u, "fee": a["fee"], "at": a["at"]} for u, a in av.items()], "wager_left": left, **public()}
+        dep = bank.deposit_left(uid)
+    left = bank.wager_left(w)
+    return {"items": [{"uid": u, "fee": a["fee"], "at": a["at"]} for u, a in av.items()], "wager_left": left, "deposit_left": dep, **public()}
 
 
 def finish(w):
@@ -372,9 +372,12 @@ def _withdraw(uid, body):
     now = int(time.time())
     with bank.tx():
         w = bank.need(uid)
-        wg = json.loads(w["wager"] or "null")
-        if wg and wg.get("need", 0) > wg.get("done", 0):
+        # свой подарок, который игрок сам пополнил, можно забрать всегда
+        own = bank.q1("SELECT 1 x FROM nft_stock WHERE inv=? AND sender=? AND deposit='credited' AND state='stock'", inv_uid, uid)
+        if not own and bank.wager_left(w):
             raise err(403, "wager")
+        if not own and bank.deposit_left(uid):
+            raise err(403, f"deposit:{bank.deposit_left(uid)}")
         item = bank.q1("SELECT uid, gift, stake FROM inventory WHERE uid=? AND user=?", inv_uid, uid)
         if not item or item["stake"]:
             raise err(409, "gift not yours")
