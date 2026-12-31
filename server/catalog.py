@@ -1,6 +1,7 @@
-"""Каталог подарков для сервера: тот же gifts.js, что у сайта. Подарок = коллекция + модель + фон («c12.5.33»),
-старые номера g0…g8176 переводятся через таблицу legacy. Узор только для красоты.
-Цена = минимальная цена коллекции на рынке (в звёздах) × редкость модели и фона, не больше ×15."""
+"""Каталог подарков для сервера: тот же gifts.js, что у сайта. В игре один подарок на коллекцию («c12.0.0»)
+с одной ценой: минимальная цена коллекции на рынке (в звёздах). Модель выпадает случайно при выводе.
+Номера «c12.5.33» (коллекция.модель.фон) и g0…g8176 остались в инвентарях с прежних версий и на складе NFT:
+они читаются как подарок той же коллекции по той же цене."""
 import json, math, os, re
 from urllib.parse import quote as _quote
 
@@ -11,7 +12,7 @@ def quote(t):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CDN = "https://cdn.changes.tg/gifts"
-D, floors, MM, BM, _cache = {}, [], [], [], {}
+D, floors, _cache = {}, [], {}
 ID = re.compile(r"^c(\d+)\.(\d+)\.(\d+)$")
 
 
@@ -28,18 +29,6 @@ def _load():
         raise FileNotFoundError("gifts.js")
     for c in D["cols"]:
         floors.append(c[1])
-        mx = max(m[1] for m in c[2])
-        MM.append([(mx / max(1, m[1])) ** 0.7 for m in c[2]])
-        bx = max(b[1] for b in c[3])
-        BM.append([(bx / max(1, b[1])) ** 0.5 * (1.35 if D["bds"][b[0]][0] in ("Black", "Onyx Black") else 1) for b in c[3]])
-
-
-def _hash(s):
-    h = 2166136261
-    for ch in s:
-        h ^= ord(ch)
-        h = (h * 16777619) & 0xFFFFFFFF
-    return h
 
 
 def parse(gid):
@@ -65,8 +54,9 @@ def _norm(s):
     return re.sub(r"[^0-9a-z]", "", str(s or "").replace("\u2019", "'").lower())
 
 
-def find(collection, model, backdrop):
-    """Номер подарка по названиям из Telegram (UniqueGift: base_name, model.name, backdrop.name). Нет в каталоге: None."""
+def find(collection, model=None, backdrop=None):
+    """Номер подарка по названиям из Telegram (UniqueGift: base_name, model.name, backdrop.name). Важна только коллекция:
+    модель и фон нужны админу, чтобы узнать подарок на складе. Коллекции нет в каталоге: None."""
     _load()
     if not _names:
         for ci, c in enumerate(D["cols"]):
@@ -75,84 +65,46 @@ def find(collection, model, backdrop):
     if ci is None:
         return None
     c = D["cols"][ci]
-    mi = next((i for i, m in enumerate(c[2]) if _norm(m[0]) == _norm(model)), None)
-    li = next((i for i, b in enumerate(c[3]) if _norm(D["bds"][b[0]][0]) == _norm(backdrop)), None)
-    return None if mi is None or li is None else f"c{ci}.{mi}.{li}"
+    mi = next((i for i, m in enumerate(c[2]) if _norm(m[0]) == _norm(model)), 0)
+    li = next((i for i, b in enumerate(c[3]) if _norm(D["bds"][b[0]][0]) == _norm(backdrop)), 0)
+    return f"c{ci}.{mi}.{li}"
 
 
-def mult(ci, mi, li):
-    return min(15, MM[ci][mi] * BM[ci][li])
+def col(gid):
+    """Номер коллекции: подарки одной коллекции в игре одинаковы."""
+    p = parse(gid)
+    return p[0] if p else None
 
 
 def get(gid):
     g = _cache.get(gid)
     if g:
         return g
-    p = parse(gid)
-    if not p:
+    ci = col(gid)
+    if ci is None:
         return None
-    ci, mi, li = p
-    c = D["cols"][ci]
-    m, b = c[2][mi], D["bds"][c[3][li][0]]
-    key = D["legacy"][int(gid[1:])] if gid.startswith("g") else gid
-    symbol = c[4][_hash(key) % len(c[4])]
-    g = {"id": gid, "gift": c[0], "model": m[0], "backdrop": b[0], "symbol": symbol, "ci": ci, "mi": mi, "li": li,
-         "rare": m[1] / 10, "brare": c[3][li][1] / 10, "c1": b[1], "c2": b[2], "cp": b[3], "ct": b[4], "mult": mult(ci, mi, li),
-         "price": price_of(ci, mi, li),
-         "img": f"{CDN}/models/{quote(c[0])}/png/{quote(m[0])}.png", "sym": f"{CDN}/patterns/{quote(c[0])}/png/{quote(symbol)}.png"}
+    name = D["cols"][ci][0]
+    g = {"id": gid, "gift": name, "ci": ci, "price": price_of(ci), "img": f"{CDN}/models/{quote(name)}/png/Original.png"}
     _cache[gid] = g
     return g
 
 
-def price_of(ci, mi, li):
-    """Цена как в браузере: Math.max(1, Math.round(floor × множитель)). Округление .5 вверх, как Math.round."""
-    return max(1, math.floor(floors[ci] * mult(ci, mi, li) + 0.5))
-
-
-_sorted = []      # по коллекциям: множители по возрастанию и их сочетания (модель, фон)
-
-
-def _prep():
-    if _sorted:
-        return
-    _load()
-    for ci, c in enumerate(D["cols"]):
-        combos = sorted(((mult(ci, mi, li), mi, li) for mi in range(len(c[2])) for li in range(len(c[3]))))
-        _sorted.append(([x[0] for x in combos], [(x[1], x[2]) for x in combos]))
+def price_of(ci):
+    """Цена как в браузере: Math.max(1, Math.round(floor)). Округление .5 вверх, как Math.round."""
+    return max(1, math.floor(floors[ci] + 0.5))
 
 
 def best(value):
     """Самый дорогой подарок не дороже суммы (выигрыш превращается в подарок, остаток звёздами)."""
-    _prep()
-    top = None
-    for ci in range(len(D["cols"])):
-        ms, idx = _sorted[ci]
-        lo, hi, ans = 0, len(ms) - 1, -1
-        while lo <= hi:
-            mid = (lo + hi) // 2
-            if max(1, math.floor(floors[ci] * ms[mid] + 0.5)) <= value:
-                ans, lo = mid, mid + 1
-            else:
-                hi = mid - 1
-        if ans >= 0:
-            mi, li = idx[ans]
-            p = price_of(ci, mi, li)
-            if not top or p > top[0]:
-                top = (p, ci, mi, li)
-    return get(f"c{top[1]}.{top[2]}.{top[3]}") if top else None
+    _load()
+    top = max(((price_of(ci), ci) for ci in range(len(floors)) if price_of(ci) <= value), default=None)
+    return get(f"c{top[1]}.0.0") if top else None
 
 
 def max_price():
     """Цена самого дорогого подарка в каталоге (потолок для страйка в апгрейде)."""
-    _prep()
-    return max(max(1, math.floor(floors[ci] * _sorted[ci][0][-1] + 0.5)) for ci in range(len(D["cols"])))
-
-
-def top_of(ci):
-    """Самый дорогой подарок коллекции."""
-    c = D["cols"][ci]
-    best = max(((mi, li) for mi in range(len(c[2])) for li in range(len(c[3]))), key=lambda x: mult(ci, *x))
-    return get(f"c{ci}.{best[0]}.{best[1]}")
+    _load()
+    return max(price_of(ci) for ci in range(len(floors)))
 
 
 def base_floors():
@@ -164,12 +116,12 @@ def set_floors(f):
     _load()
     for i, c in enumerate(D["cols"]):
         floors[i] = f.get(c[0]) or c[1]
-    for g in _cache.values():
-        g["price"] = price_of(g["ci"], g["mi"], g["li"])
+    for g in list(_cache.values()):
+        g["price"] = price_of(g["ci"])
 
 
 class _Lazy:
-    """Похож на словарь {номер: подарок}; values() отдаёт самый дорогой подарок каждой коллекции."""
+    """Похож на словарь {номер: подарок}; values() отдаёт по подарку на коллекцию."""
     def __getitem__(self, k):
         g = get(k)
         if g is None:
@@ -184,7 +136,7 @@ class _Lazy:
 
     def values(self):
         _load()
-        return [top_of(ci) for ci in range(len(D["cols"]))]
+        return [get(f"c{ci}.0.0") for ci in range(len(D["cols"]))]
 
 
 def catalog():

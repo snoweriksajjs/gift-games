@@ -63,8 +63,8 @@
     const svg = $("#arenaSectors"), list = $("#arenaList"), v = A.stakeValue();
     if (!players.length) {
       svg.innerHTML = `<rect x="0" y="0" width="${S}" height="${S}" class="a-empty"/>`;
-      $("#arenaLabels").innerHTML = `<span class="a-lab idle" style="left:50%;top:50%"><b>Поле пустое</b><i>Ставка займёт территорию</i></span>`;
-      list.innerHTML = `<div class="row"><span class="grow hint">${online ? "Комната пустая. Сделайте ставку, и игроки увидят вашу территорию" : "Сделайте ставку. Соперники подберутся сами"}</span></div>`;
+      $("#arenaLabels").innerHTML = `<span class="a-lab idle" style="left:50%;top:50%"><b>Поле пустое</b><i>Сделайте ставку</i></span>`;
+      list.innerHTML = `<div class="row"><span class="grow hint">${"Игроков пока нет"}</span></div>`;
       $("#arenaPot").innerHTML = `${STAR} 0`;
     } else {
       layout();
@@ -253,12 +253,12 @@
     const v = A.stakeValue();
     if (!srv) return A.setCta({ html: "Подключаемся…", disabled: true });
     const left = srv.ends_at ? Math.max(0, Math.ceil((srv.ends_at - srvNow()) / 1000)) : 0;
-    if (srv.phase === "play") return A.setCta({ html: mine() ? "Следующий раунд скоро" : "Идёт розыгрыш, ждите следующий", disabled: true });
+    if (srv.phase === "play") return A.setCta({ html: mine() ? "Следующий раунд скоро" : "Раунд уже идёт, дождитесь следующего", disabled: true });
     if (mine()) {
       const solo = srv.players.length < 2;
       return A.setCta({ html: solo ? `Ждём соперника · ${left} с` : `Старт через ${left} с`, disabled: true }, solo ? { html: "Выйти", fn: leaveOnline } : null);
     }
-    if (srv.phase === "play") return A.setCta({ html: "Идёт розыгрыш, ждите следующий", disabled: true });
+    if (srv.phase === "play") return A.setCta({ html: "Раунд уже идёт, дождитесь следующего", disabled: true });
     A.setCta({ html: v ? `Войти в комнату за ${STAR}${fmt(v)}` : "Выберите ставку", disabled: !v, fn: joinOnline });
   }
   async function joinOnline() {
@@ -266,14 +266,14 @@
     if (!v || sending || mine()) return;
     const mb = (A.live && A.live.max_bet) || 100000;
     if (v > mb) return A.toast(`Максимальная ставка ${fmt(mb)} звёзд`);
-    if (v < 10) return A.toast("Минимальная ставка на арене 10 звёзд");
+    if (v < 10) return A.toast("Минимальная ставка 10 звёзд");
     sending = true;
     const body = A.stakeBody();
     try {
       const st = await A.money("/api/arena/join", body);          // ставку списывает сервер
       A.spendLocal(body); A.hap.hit();
       onState(st);
-    } catch (e) { A.toast(e.status === 409 && e.message !== "gift not yours" ? "Комната занята розыгрышем, попробуйте через пару секунд" : A.moneyErr(e)); }
+    } catch (e) { A.toast(e.status === 409 && e.message !== "gift not yours" ? "Раунд уже идёт, дождитесь следующего" : A.moneyErr(e)); }
     finally { sending = false; }
   }
   async function leaveOnline() {
@@ -283,9 +283,9 @@
       const r = await A.money("/api/arena/leave", {});         // сервер вернул ставку в кошелёк
       A.busy = false;
       A.applyServer(r.state);
-      A.toast("Ставка вернулась на баланс"); poll();
+      A.toast("Ставка возвращена"); poll();
     }
-    catch (e) { A.toast("Выйти уже нельзя: розыгрыш начался"); }
+    catch (e) { A.toast("Раунд начался, выйти нельзя"); }
     finally { sending = false; }
   }
   // розыгрыш: отсчёт, удар и полёт по времени сервера, у всех игроков одинаково
@@ -327,7 +327,7 @@
       await A.wait(A.REDUCED ? 50 : 650);
       if (w.me) {
         A.state().stats.arenaWins++;
-        if (st.my_held) A.toast("Крупный выигрыш: придёт после проверки администратором");
+        if (st.my_held) A.toast("Выигрыш на проверке, скоро зачислим");
         else A.claimGrant(st.my_grant);
       }
       else A.showMiss(`Победил ${w.name}`, `−${fmt(me.value)} ${STAR}`);

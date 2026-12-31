@@ -51,15 +51,13 @@
     }).join("")}</span>`;
   };
   const FRAMES = {
-    ripple: { name: "Рябь", src: "img/profile/frame-ripple.png", ring: true },
-    dusk: { name: "Сумерки", src: "img/profile/frame-dusk.png", ring: true },
     wings: { name: "Золотые крылья", src: "img/frame-wings.png" },
   };
   A.FRAMES = FRAMES;
   A.profileAva = (u, avaHtml) => {
     const frame = FRAMES[u.frame];
     return `<button class="pr-ava ${A.storyRing(u)} ${frame ? "framed" : ""}" data-stories="${u.id}" aria-label="Истории">
-      ${avaHtml}${frame ? `<img class="pr-frame ${frame.ring ? "pr-ring-frame" : ""}" src="${frame.src}" alt="">` : ""}${A.orbitHtml(u.orbit)}</button>`;
+      ${avaHtml}${frame ? `<img class="pr-frame" src="${frame.src}" alt="">` : ""}${A.orbitHtml(u.orbit)}</button>`;
   };
 
   // ---------- музыка: плеер внутри приложения (как в Telegram) ----------
@@ -290,7 +288,7 @@
   A.addStory = async () => {
     const f = await pick("image/*,video/*");
     if (!f) return;
-    if (f.size > 15e6 && !f.type.startsWith("image/")) return A.toast("Видео больше 15 МБ: выберите покороче");
+    if (f.size > 15e6 && !f.type.startsWith("image/")) return A.toast("Видео должно быть не больше 15 МБ");
     A.toast("Загружаем историю…");
     try {
       const blob = f.type.startsWith("image/") ? await toJpeg(f) : f;
@@ -298,7 +296,7 @@
       await A.api("POST", "/api/stories", { url });
       A.hap.win(); A.toast("История опубликована на 24 часа");
       if (A.refreshMe) A.refreshMe();
-    } catch (e) { A.toast(e && e.status === 415 ? "Этот формат не подходит: фото JPG/PNG или видео MP4" : "Не получилось загрузить историю"); }
+    } catch (e) { A.toast(e && e.status === 415 ? "Подойдёт фото JPG, PNG или видео MP4" : "Не получилось загрузить историю"); }
   };
 
   // ---------- редактор своего профиля ----------
@@ -309,7 +307,7 @@
   };
   const chev = `<svg class="pe-chev" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></svg>`;
   async function openEditor(section) {
-    if (!A.api || !A.apiReady || !A.apiReady()) return A.toast("Редактирование профиля работает внутри Telegram");
+    if (!A.api || !A.apiReady || !A.apiReady()) return A.toast("Редактирование доступно в Telegram");
     let me, chans = [];
     try { me = await A.api("GET", `/api/user/${A.myId}`); chans = ((await A.api("GET", "/api/chats")).chats || []).filter((c) => c.kind === "channel" && c.role === "owner"); }
     catch { return A.toast("Нет связи с сервером"); }
@@ -328,12 +326,11 @@
     let sampleCheck = "duck";
     const tracks = me.tg_music || [];
     const paint = () => {
-      const NC = A.NAME_COLORS || {}, own = ownLook(), l = own.look || {};
+      const NC = A.NAME_COLORS || {}, own = ownLook();
       const tagsCount = (me.handle ? 1 : 0) + (me.tags || []).length;
-      const lookStyle = l.c1 ? `--c1:${l.c1};--c2:${l.c2};--cp:${l.cp || l.c2}` + (l.sym ? `;--sym:url('${l.sym}')` : "") : "";
       const mus = me.music;
       $("#peBody").innerHTML = `
-        <div class="pe-prev tgp" style="${lookStyle}">
+        <div class="pe-prev tgp">
           <div class="pe-prev-c">${A.profileAva({ ...me, orbit }, own.avaHtml)}</div>
           <div class="tgp-name"><span class="tgp-nm ${me.name_color ? "glow" : ""}" style="${nameStyle(me.name_color)}">${esc(me.name)}</span>${A.verMark(me)}</div>
         </div>
@@ -353,7 +350,7 @@
             }).join("")}
           </div>
         </div>
-        <p class="pe-foot">Градиенты открываются вместе с галочкой.</p>
+        <p class="pe-foot">Градиенты доступны с галочкой</p>
 
         <h4 class="pe-h" id="peCheck"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-check"/></svg>Галочка</h4>
         <div class="pe-card pe-pad">
@@ -374,7 +371,7 @@
         <div class="pe-group" ${editorTab !== "about" ? "hidden" : ""}>
         <div class="pe-h">Описание</div>
         <div class="pe-card"><textarea id="peBio" maxlength="140" rows="2" placeholder="Пара слов о себе">${esc(me.bio || "")}</textarea><span class="pe-count" id="peBioN">${(me.bio || "").length}/140</span></div>
-        <p class="pe-foot">Сохраняется само, когда вы перестаёте печатать.</p>
+        <p class="pe-foot">Сохраняется автоматически</p>
 
         <div class="pe-h">Музыка в профиле</div>
         <div class="pe-card">
@@ -387,7 +384,7 @@
           <button class="pe-row" data-music-pick><svg viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/><path d="M12 11v6"/><path d="M9.5 13.5l2.5 -2.5l2.5 2.5"/></svg><span>Загрузить свой аудиофайл</span>${chev}</button>
           ${mus ? `<button class="pe-row danger" data-music-del><svg viewBox="0 0 24 24"><path d="M4 7l16 0"/><path d="M10 11l0 6"/><path d="M14 11l0 6"/><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12"/><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3"/></svg><span>Убрать музыку из профиля</span></button>` : ""}
         </div>
-        <p class="pe-foot">Песни, которые вы добавили себе в профиль Telegram, подтягиваются сами. Свой файл: MP3, M4A, OGG или WAV до 15 МБ.</p>
+        <p class="pe-foot">Песни из профиля Telegram добавляются автоматически. Свой файл — MP3, M4A, OGG или WAV до 15 МБ.</p>
 
         <div class="pe-h">Юзернеймы · ${tagsCount} из 10</div>
         <div class="pe-card">
@@ -395,23 +392,22 @@
           ${(me.tags || []).map((t) => `<div class="pe-line"><span>@${esc(t)}</span><button class="pe-mini" data-tag-main="${esc(t)}">Сделать основным</button><button class="pe-x" data-tag-del="${esc(t)}" aria-label="Освободить">${A.ICON.x}</button></div>`).join("")}
           ${tagsCount < 10 ? `<div class="pe-add"><span>@</span><input id="peTag" placeholder="${me.handle ? "ещё один юзернейм" : "юзернейм"}" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="pe-mini solid" data-tag-add>${me.handle ? `${STAR}50` : "Занять"}</button></div>` : ""}
         </div>
-        <p class="pe-foot">Латиница, цифры и _, от 5 символов. Первый бесплатно, каждый следующий 50 звёзд. Только свободные.</p>
+        <p class="pe-foot">От 5 символов: латиница, цифры, _. Первый бесплатно, следующие по 50 звёзд.</p>
 
         <div class="pe-h">Канал в профиле</div>
         <div class="pe-card">
           ${chans.length ? [{ id: 0, title: "Не показывать" }, ...chans].map((c) => `<button class="pe-row" data-set-chan="${c.id}"><span>${esc(c.title)}</span>${(me.channel ? me.channel.id : 0) === c.id ? `<i class="pe-tick">${A.check("classic")}</i>` : ""}</button>`).join("")
-            : `<div class="pe-empty">Создайте свой канал во вкладке «Чаты», и он появится здесь</div>`}
+            : `<div class="pe-empty">У вас пока нет канала. Создать можно в «Чатах»</div>`}
         </div>
 
         <div class="pe-h" id="peOrbitT">Подарки вокруг аватарки · ${orbit.length} из 6</div>
         <div class="pe-card pe-pad">
-          ${gifts.length ? `<div class="pe-gifts">${gifts.map((g) => `<button class="pe-gift ${orbit.includes(g) ? "on" : ""}" data-orbit="${g}" style="${A.bg(A.byId[g])}"><i class="pat"></i>${A.pic(A.byId[g])}</button>`).join("")}</div>
-            <button class="pe-btn" data-orbit-save>Сохранить подарки</button>` : `<div class="pe-empty">Выиграйте подарки, и их можно будет поставить вокруг аватарки</div>`}
+          ${gifts.length ? `<div class="pe-gifts">${gifts.map((g) => `<button class="pe-gift ${orbit.includes(g) ? "on" : ""}" data-orbit="${g}">${A.pic(A.byId[g])}</button>`).join("")}</div>
+            <button class="pe-btn" data-orbit-save>Сохранить подарки</button>` : `<div class="pe-empty">Подарков пока нет</div>`}
         </div>
 
-        <div class="pe-h">Оформление</div>
+        <div class="pe-h">Истории</div>
         <div class="pe-card">
-          <button class="pe-row" data-look-open><svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><path d="M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg><span>Цвет и узор фона профиля</span>${chev}</button>
           <button class="pe-row" data-story-add><svg viewBox="0 0 24 24"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12h6"/><path d="M12 9v6"/></svg><span>Добавить историю</span>${chev}</button>
         </div></div>`;
       const bio = $("#peBio");
@@ -445,17 +441,16 @@
         });
         return;
       }
-      if (b.hasAttribute("data-look-open")) { A.closeSheet(); return setTimeout(() => { const be = document.querySelector("#bannerEdit"); if (be) be.click(); }, 320); }
       if (b.dataset.check) return save({ check: b.dataset.check });
       if (b.dataset.frame != null) return save({ frame: b.dataset.frame || null });
       if (b.dataset.nc != null) {
-        if (b.classList.contains("lock")) return A.toast("Градиентный ник открывается вместе с галочкой");
+        if (b.classList.contains("lock")) return A.toast("Градиент доступен с галочкой");
         A.hap.select();
         return save({ name_color: b.dataset.nc || null });
       }
       if (b.hasAttribute("data-buy-check")) {
         if (!confirm("Купить галочку за 100 звёзд?")) return;
-        try { const r = await A.api("POST", "/api/verify/buy", {}); me = r.me; if (r.state) A.applyServer(r.state); A.hap.win(); A.toast("Галочка ваша, выберите дизайн"); paint(); if (A.refreshMe) A.refreshMe(); }
+        try { const r = await A.api("POST", "/api/verify/buy", {}); me = r.me; if (r.state) A.applyServer(r.state); A.hap.win(); A.toast("Галочка куплена, выберите дизайн"); paint(); if (A.refreshMe) A.refreshMe(); }
         catch (er) { A.toast(er && er.message === "not enough stars" ? "Не хватает звёзд" : "Не получилось купить"); }
         return;
       }
@@ -477,13 +472,13 @@
       if (b.dataset.tgPlay != null) return A.playList(tracks, Number(b.dataset.tgPlay), "Вы");
       if (b.dataset.tgSet != null) { if (await save({ music: { ...tracks[Number(b.dataset.tgSet)], source: "telegram" } })) A.toast("Песня в профиле"); return; }
       if (b.hasAttribute("data-tg-sync")) {
-        A.toast("Смотрим песни в вашем профиле Telegram…");
+        A.toast("Загружаем песни…");
         try {
           me = (await A.api("POST", "/api/profile/tgmusic", {})).me;
           const n = (me.tg_music || []).length;
-          A.toast(n ? `Нашли песен: ${n}` : "В профиле Telegram пока нет песен: добавьте их в Telegram, в разделе «Музыка» профиля");
+          A.toast(n ? `Добавлено песен: ${n}` : "В профиле Telegram нет песен");
           openEditor();
-        } catch { A.toast("Не получилось связаться с Telegram"); }
+        } catch { A.toast("Telegram не отвечает, попробуйте позже"); }
         return;
       }
       if (b.hasAttribute("data-music-pick")) {
@@ -495,7 +490,7 @@
           const { url } = await A.rawUpload(f, "audio");
           const title = (prompt("Название трека", f.name.replace(/\.[a-z0-9]+$/i, "")) || f.name).slice(0, 64);
           if (await save({ music: { url, title } })) A.toast("Музыка в профиле");
-        } catch (er) { A.toast(er && er.status === 415 ? "Это не аудиофайл: нужен MP3, M4A, OGG или WAV" : "Не получилось загрузить"); }
+        } catch (er) { A.toast(er && er.status === 415 ? "Подойдёт MP3, M4A, OGG или WAV" : "Не получилось загрузить"); }
         return;
       }
       if (b.hasAttribute("data-music-del")) return save({ music: null });
@@ -538,12 +533,6 @@
   const SPARKS = [[-58, -64, 10], [54, -72, 13], [-100, -24, 12], [96, -36, 9], [-74, 44, 15], [78, 52, 11], [-30, -100, 8], [34, -106, 10],
     [-114, 64, 9], [110, 74, 13], [2, -124, 8], [-126, -64, 11], [124, -60, 9], [-48, 80, 8], [52, 88, 9], [-90, -94, 13], [92, -98, 8], [-138, 14, 10], [140, 16, 12]];
   const SPARK = `<svg viewBox="0 0 24 24"><path d="M12 0C12.7 7.3 16.7 11.3 24 12C16.7 12.7 12.7 16.7 12 24C11.3 16.7 7.3 12.7 0 12C7.3 11.3 11.3 7.3 12 0Z"/></svg>`;
-  // узор подарка кольцами вокруг аватарки, как обложка профиля в Telegram
-  const RINGS = [[56, 8, 0.32, 15], [88, 12, 0.24, 16], [120, 16, 0.17, 17], [154, 20, 0.11, 17], [188, 24, 0.06, 16]];
-  const patHtml = () => RINGS.map(([r, n, o, sz], k) => Array.from({ length: n }, (_, i) => {
-    const a = ((i + (k % 2) * 0.5) / n) * Math.PI * 2;
-    return `<i style="left:${(Math.cos(a) * r * 1.3).toFixed(1)}px;top:${(Math.sin(a) * r).toFixed(1)}px;opacity:${o};width:${sz}px"></i>`;
-  }).join("")).join("");
   const fmtK = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(".0", "").replace(".", ",") + "к" : String(n));
   const seenText = (u) => { const s = Date.now() / 1000 - (u.seen || 0); return s < 120 ? "в сети" : s < 3600 ? `был(а) ${Math.round(s / 60)} мин назад` : s < 86400 ? `был(а) ${Math.round(s / 3600)} ч назад` : "был(а) давно"; };
   // иконки Tabler Icons (MIT)
@@ -559,11 +548,9 @@
     lock: `<svg viewBox="0 0 24 24"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/></svg>`,
   };
   A.ICON = ICON;
-  const giftTile = (g, attrs, staked) => `<button class="tgp-gift" ${attrs} style="${A.bg(g)}"><i class="pat"></i>${A.pic(g)}<em class="tgp-rib">${String(g.rare).replace(".", ",")}%</em>${staked ? `<i class="tgp-lock">${ICON.lock}</i>` : ""}</button>`;
+  const giftTile = (g, attrs, staked) => `<button class="tgp-gift" ${attrs}>${A.pic(g)}<b class="tgp-gn">${esc(g.gift)}</b>${staked ? `<i class="tgp-lock">${ICON.lock}</i>` : ""}</button>`;
   // u: полная карточка с сервера; opts.own: свой профиль; avaHtml: аватарка (кружок с фото)
   A.profileView = (u, opts = {}) => {
-    const look = opts.look || {};
-    const style = look.c1 ? `--c1:${look.c1};--c2:${look.c2};--cp:${look.cp || look.c2}` + (look.sym ? `;--sym:url('${look.sym}')` : "") : "";
     const since = u.since ? new Date(u.since * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" }) : "";
     const tab = opts.tab || "gifts";
     const inv = opts.own ? [...A.state().inv].filter((it) => A.byId[it.id]).sort((a, b) => A.byId[b.id].price - A.byId[a.id].price) : null;
@@ -575,7 +562,7 @@
       A.musicOf[u.id] = { list, start: Math.max(0, list.findIndex((t) => t.url === u.music.url)), owner: u.name };
     }
     const ch = u.channel;
-    return `<div class="tgp profile-card" style="${style}">
+    return `<div class="tgp profile-card">
       <div class="tgp-head">
         <div class="tgp-top">
           <strong>${opts.own ? "Мой профиль" : "Профиль"}</strong>
@@ -584,7 +571,6 @@
           ${opts.own || opts.close ? `<button class="tgp-ic" data-pv="close" aria-label="Закрыть">${ICON.x}</button>` : ""}
         </div>
         <div class="tgp-hero"><div class="tgp-c">
-          ${look.sym ? `<div class="tgp-pat">${patHtml()}</div>` : ""}
           ${SPARKS.map(([x, y, sz], i) => `<i class="tgp-spark" style="left:${x}px;top:${y}px;width:${sz}px;animation-delay:${(i * 0.31).toFixed(2)}s">${SPARK}</i>`).join("")}
           ${A.profileAva(u, opts.avaHtml || "")}
         </div></div>
@@ -594,11 +580,6 @@
       </div>
       ${u.music ? `<button class="tgp-music" data-play="${u.id}" data-play-url="${esc(u.music.url)}">${ICON.note}<span>${esc([u.music.performer, u.music.title].filter(Boolean).join(" - "))}</span><b class="pm-eq"><i></i><i></i><i></i></b>${ICON.chev}</button>` : ""}
       <div class="tgp-body">
-        ${opts.own ? `<nav class="profile-tools" aria-label="Оформление профиля">
-          <button data-editor-section="peColor"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-color"/></svg><span>Цвет ника</span></button>
-          <button data-editor-section="peCheck"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-check"/></svg><span>Галочка</span></button>
-          <button data-editor-section="peFrame"><svg class="profile-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#profile-frame"/></svg><span>Рамка</span></button>
-        </nav>` : ""}
         ${opts.acts || ""}
         ${ch ? `<button class="tgp-chan" data-chan="${ch.id}">
           <span class="ava tint" style="--h:${(ch.id * 47) % 360};${ch.photo ? `background-image:url('${esc(ch.photo)}')` : ""}">${ch.photo ? "" : esc(ch.title.charAt(0))}</span>
@@ -612,14 +593,12 @@
         </div>
         ${u.verified ? `<div class="tgp-verified">Аккаунт верифицирован организацией «DuckChance».</div>` : ""}
         <div class="tgp-tabs"><button data-pvtab="gifts" class="${tab === "gifts" ? "on" : ""}">Подарки</button><button data-pvtab="stories" class="${tab === "stories" ? "on" : ""}">Истории</button></div>
-        <div class="tgp-tab">${tab === "gifts" ? (grid ? `<div class="tgp-gifts">${grid}</div>` : `<p class="tgp-empty">${opts.own ? "Подарков пока нет: выиграйте их в играх" : "Подарков пока нет"}</p>`) : `<div class="pr-st-box"></div>`}</div>
+        <div class="tgp-tab">${tab === "gifts" ? (grid ? `<div class="tgp-gifts">${grid}</div>` : `<p class="tgp-empty">${opts.own ? "Подарков пока нет" : "Подарков пока нет"}</p>`) : `<div class="pr-st-box"></div>`}</div>
       </div></div>`;
   };
   // общие действия профиля (вкладки, кнопки сверху, подарки)
   A.bindProfileView = (root, u, opts, repaint) => {
     root.onclick = (e) => {
-      const shortcut = e.target.closest("[data-editor-section]");
-      if (shortcut && opts.own) return openEditor(shortcut.dataset.editorSection);
       const t = e.target.closest("[data-pvtab]");
       if (t) { opts.tab = t.dataset.pvtab; repaint(); if (opts.tab === "stories") A.storiesGrid(u.id, root.querySelector(".pr-st-box")); return; }
       const g = e.target.closest(".tgp-gift[data-g]"); if (g && A.openGift) return A.openGift(A.byId[g.dataset.g], null);
@@ -655,7 +634,7 @@
     const av = banner && banner.querySelector(".ava.xl");
     const look = A.bannerLook ? A.bannerLook() : {};
     const g = look.gift && A.byId[look.gift] ? A.byId[look.gift] : null;
-    const opts = { own: true, look, tab: myTab, avaHtml: av ? av.outerHTML.replace(/\sdata-ava(="[^"]*")?/, "") : "",
+    const opts = { own: true, tab: myTab, avaHtml: av ? av.outerHTML.replace(/\sdata-ava(="[^"]*")?/, "") : "",
       giftMark: g ? `<img class="nm-gift" src="${g.img}" alt="">` : "" };
     // перерисовываем только если что-то поменялось: иначе кнопки пропадают прямо под пальцем
     const draw = () => { myTab = opts.tab; const html = A.profileView(u, opts); if (html !== view._html) { view.innerHTML = html; view._html = html; } };

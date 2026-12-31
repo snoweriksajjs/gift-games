@@ -12,11 +12,11 @@
   const DUCK_IDS = { logo: "5463279992005766057", logo_hop: "5460872310649039083", logo_shine: "5460810802422393483", hi: "5258029913021119781", money: "5260436911478043287", fire: "5258044395650841388", party: "5260515582394005038", cool: "5260256767664747296", strong: "5260237109599431823", love: "5258183535411360332", think: "5260486002954237511", wow: "5260414358604771183", ok: "5260429575673902036", point: "5260324447759402046", heart: "5260634973894900408" };
   const factRtp = (u) => (u.wagered ? Math.round((u.won / u.wagered) * 1000) / 10 + "%" : "—");
   const ago = (ts) => { const s = Date.now() / 1000 - (ts || 0); return s < 120 ? "в сети" : s < 3600 ? `${Math.round(s / 60)} мин назад` : s < 86400 ? `${Math.round(s / 3600)} ч назад` : `${Math.round(s / 86400)} дн назад`; };
-  // каталог большой: в выпадающем списке до 150 подарков, остальные находятся поиском по названию, модели, фону, символу
+  // в списке все коллекции, поиск по названию
   const giftOptions = (q = "") => {
     q = q.trim().toLowerCase();
     const list = A.Cat.search({ q, dir: -1, limit: 150 }).items;
-    return list.map((g) => `<option value="${g.id}">${esc(g.gift)} · ${esc(g.model)} · ${esc(g.backdrop)} · ${fmt(g.price)} ⭐</option>`).join("") || `<option value="">Ничего не нашлось</option>`;
+    return list.map((g) => `<option value="${g.id}">${esc(g.gift)} · ${fmt(g.price)} ⭐</option>`).join("") || `<option value="">Ничего не нашлось</option>`;
   };
   const giftPicker = (id) => `<input class="adm-gq" data-for="${id}" placeholder="Поиск подарка: Pepe, Black, Durov…"><select id="${id}">${giftOptions()}</select>`;
 
@@ -161,7 +161,7 @@
       <p class="adm-note">Изменения дойдут до игрока при следующем заходе в приложение, каждое ровно один раз.</p>
       ${H("Сообщение от бота", "phone")}
       <section class="list adm-form"><textarea id="auMsg" rows="3" placeholder="Текст, можно с HTML-разметкой"></textarea><div class="adm-btns"><button data-act="msg">Отправить</button></div></section>
-      ${gifts.length ? `${H("Подарки", "gift")}<div class="adm-gifts">${gifts.map((g) => `<span class="adm-gift" style="${A.bg(byId[g])}"><i class="pat"></i>${A.pic(byId[g])}</span>`).join("")}</div>` : ""}
+      ${gifts.length ? `${H("Подарки", "gift")}<div class="adm-gifts">${gifts.map((g) => `<span class="adm-gift">${A.pic(byId[g])}</span>`).join("")}</div>` : ""}
       ${u.grants.length ? `${H("Выдачи", "bag")}<section class="list">${u.grants.map((g) => `<div class="row adm-line"><span class="grow">${g.kind === "gift" && byId[g.gift] ? esc(byId[g.gift].gift) : g.kind === "set" ? "Баланс = " + fmt(g.amount) : (g.amount > 0 ? "+" : "") + fmt(g.amount)}${g.wager ? ` · ×${g.wager}` : ""}</span><span class="hint">${g.hold ? "на проверке" : g.claimed ? "получено" : "ждёт"}</span></div>`).join("")}</section>` : ""}
       <section class="list"><button class="row pn-row" data-act="verify">${u.verified ? "Снять галочку" : "Выдать галочку"}</button></section>
       <section class="list"><button class="row pn-row ${u.banned ? "" : "danger"}" data-act="ban">${u.banned ? "Разблокировать" : "Заблокировать игрока"}</button></section>`;
@@ -382,7 +382,7 @@
     body().innerHTML = walletHtml(d) + `
       ${H(`Подарки на аккаунте · в запасе ${d.counts.stock || 0}, личных ${d.counts.personal || 0}, выведено ${d.counts.out || 0}`, "gift")}
       <section class="list">${d.stock.length ? d.stock.map((s) => `<div class="row pn-row adm-nft">
-          <span class="grow"><b>${esc(s.title)}</b><i>${s.gift && byId[s.gift] ? esc(byId[s.gift].model + " · " + byId[s.gift].backdrop) + " · " + STAR + " " + fmt(s.price || 0) : "нет в каталоге"}${s.inv ? " · закреплён за игроком" : ""}${s.movable ? "" : " · нельзя передать"}${s.fee ? ` · комиссия ${fmt(s.fee)}` : ""}</i></span>
+          <span class="grow"><b>${esc(s.title)}</b><i>${s.gift && byId[s.gift] ? esc(Object.values(A.Cat.traits(s.gift)).join(" · ")) + " · " + STAR + " " + fmt(s.price || 0) : "нет в каталоге"}${s.inv ? " · закреплён за игроком" : ""}${s.movable ? "" : " · нельзя передать"}${s.fee ? ` · комиссия ${fmt(s.fee)}` : ""}</i></span>
           ${s.state === "sending" || s.inv ? `<em>${NFT_STATE[s.state] || s.state}</em>` : `<button class="mini-btn ${s.state === "stock" ? "" : "ghost"}" data-nft="${esc(s.owned)}" data-to="${s.state === "stock" ? "personal" : "stock"}">${s.state === "stock" ? "В запасе" : "Личный"}</button>`}</div>`).join("")
         : `<div class="row pn-row"><span class="grow">Пока пусто</span></div>`}</section>
       <p class="adm-note">Подарки, которые лежали на аккаунте до первой сверки, считаются личными и игрокам не выдаются. «В запасе»: подарок могут выиграть и вывести игроки. Нажмите, чтобы переключить.</p>

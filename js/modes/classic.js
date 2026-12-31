@@ -12,8 +12,7 @@
   // дальше каждый оборот с шансом 40% удваивает ещё раз, промах — забираете последний. Ожидаемая стоимость страйка
   // вычитается из обычного шанса, поэтому отдача апгрейда та же.
   const STRIKE = { show: 0.1, p: 0.4, max: 8, wMin: 0.03, wMax: 0.08, minChance: 0.08 };
-  let topPrice = 0;
-  const maxPrice = () => { if (!topPrice && A.Cat) { const K = A.Cat.sorted(); topPrice = Math.floor(K[K.length - 1] / 1e6); } return topPrice; };
+  const maxPrice = () => (A.Cat ? A.Cat.maxPrice() : 0);
   const strikeKmax = (price) => { let k = 0; while (k < STRIKE.max && price * 2 ** (k + 1) <= maxPrice()) k++; return k; };
   const strikeMult = (kmax) => {
     if (kmax < 1) return 1;
@@ -58,7 +57,7 @@
     } else {
       [lo, hi] = priceRange === "all" ? [0, Infinity] : priceRange.split("-").map((x) => (x === "" ? Infinity : Number(x)));
     }
-    const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit, uniq: true });
+    const { items: shown, total } = A.Cat.search({ q, lo, hi, dir, limit: shopLimit });
     const opt = (s) => {
       if (!(v > 0)) return {};
       const c = chanceFor(v, s.price);
@@ -67,7 +66,7 @@
     shopGrid.innerHTML = total
       ? shown.map((s) => A.tile(s, target === s.id ? "sel" : "", `data-id="${s.id}"`, opt(s))).join("")
         + (total > shown.length ? `<button class="shop-more" data-more>Показать ещё · всего ${A.fmt(total)}</button>` : "")
-      : `<div class="empty">${v > 0 ? "Нет подарков с таким иксом. Попробуйте другой" : "Ничего не нашлось"}</div>`;
+      : `<div class="empty">${v > 0 ? "Нет подарков с таким множителем" : "Ничего не нашлось"}</div>`;
   }
 
   function render(keepResult) {
@@ -87,7 +86,7 @@
     }
     const ok = t && v > 0 && t.price > v && baseChance(v, t.price) >= MIN_CHANCE;
     A.setCta({
-      html: spinning ? "Крутится" : ok ? `Апгрейд за ${STAR}${fmt(v)}` : !v ? "Выберите ставку" : !t ? "Выберите подарок-цель" : t.price <= v ? "Выберите цель дороже ставки" : "Цель слишком дорогая: шанс меньше 1%",
+      html: spinning ? "Крутится" : ok ? `Апгрейд за ${STAR}${fmt(v)}` : !v ? "Выберите ставку" : !t ? "Выберите подарок-цель" : t.price <= v ? "Выберите цель дороже ставки" : "Шанс меньше 1%, выберите цель дешевле",
       disabled: !ok || spinning, fn: act,
     });
   }
@@ -209,7 +208,8 @@
         if (!best) return A.toast("Нет подарка дороже ставки");
         const real = best.price / v, m = Number(b.dataset.m);
         if (chanceFor(v, best.price) < MIN_CHANCE) return A.toast("Нет подходящей цели с шансом от 1%");
-        if (!requestedChance && Math.abs(real / m - 1) > 0.15) return A.toast(`Подарка около ×${String(m).replace(".", ",")} нет: ближайший даёт ${xf(real)}. Выберите цель вручную`);
+        if (!requestedChance && (real > m * 1.6 || real < m / 1.6)) return A.toast(`Подарка около ×${String(m).replace(".", ",")} нет: ближайший даёт ${xf(real)}. Выберите цель вручную`);
+        if (!requestedChance && Math.abs(real / m - 1) > 0.15) A.toast(`Ближайшая цель даёт ${xf(real)}`);
         target = best.id; gotId = null; activePreset = b.textContent;
         if (requestedChance && Math.abs(chanceFor(v, best.price) - requestedChance) >= 0.005) {
           A.toast(`Подобрана цель с шансом ${pct(chanceFor(v, best.price))}`);

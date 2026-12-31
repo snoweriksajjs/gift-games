@@ -34,18 +34,18 @@
   A.apiReady = () => canUse;
   const fail = (e) => {
     const s = e && e.status, t = e && e.message;
-    toast(t === "blocked" ? "Игрок ограничил сообщения и подарки от вас"
-      : t === "not a member" ? "Это закрытая группа: вступить можно по приглашению"
-      : t === "daily limit" ? "На сегодня передач больше нельзя, попробуйте завтра"
-      : t === "transfers off" ? "Передача подарков временно выключена"
+    toast(t === "blocked" ? "Игрок вас заблокировал"
+      : t === "not a member" ? "Вступить можно только по приглашению"
+      : t === "daily limit" ? "Лимит передач на сегодня исчерпан"
+      : t === "transfers off" ? "Передача подарков временно недоступна"
       : t === "maintenance" ? "Идут технические работы"
       : t === "banned" ? "Аккаунт заблокирован"
-      : s === 429 ? "Слишком часто, подождите немного"
-      : s === 409 ? (t === "taken" || t === "handle taken" ? "Это имя уже занято" : "Уже сделано или устарело, обновите экран")
+      : s === 429 ? "Слишком много запросов, подождите"
+      : s === 409 ? (t === "taken" || t === "handle taken" ? "Это имя уже занято" : "Данные устарели, обновите экран")
       : s === 403 ? "Недостаточно прав"
-      : s === 400 ? "Не получилось: проверьте введённое"
-      : s === 404 ? "Этого уже нет"
-      : s >= 500 ? "Сервер не отвечает, попробуйте через минуту"
+      : s === 400 ? "Проверьте введённые данные"
+      : s === 404 ? "Не найдено"
+      : s >= 500 ? "Сервер не отвечает, попробуйте позже"
       : "Нет связи с сервером");
   };
 
@@ -87,27 +87,18 @@
   const chev = `<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" /></svg>`;
 
   // ---------- оформление: особый стиль, обложки, аватарки ----------
-  const top = {};
-  if (A.Cat) A.Cat.cols.forEach((c, ci) => { top[c[0]] = A.Cat.topOf(ci).price; });   // самый дорогой подарок коллекции
-  const SPECIAL = new Set(Object.keys(top).filter((k) => top[k] >= 5000));
-  const styleOf = (look) => { const g = look && look.gift && byId[look.gift]; return g && SPECIAL.has(g.gift) ? g : null; };
-  const vars = (g) => `--c1:${g.c1};--c2:${g.c2};--cp:${g.cp};--sym:url('${g.sym}')`;
-  // оформление пришло от другого игрока: пропускаем только цвета и картинки каталога
-  const hexOk = (x) => /^#[0-9a-f]{3,8}$/i.test(x || "");
+  // оформление пришло от другого игрока: берём только подарок у имени, цвета и узоры прежних версий не показываем
   function safeLook(look) {
-    if (!look || !hexOk(look.c1) || !hexOk(look.c2) || !hexOk(look.cp)) return null;
-    const sym = /^https:\/\/cdn\.changes\.tg\/[^"'()\s]+$/.test(look.sym || "") ? look.sym : null;
-    return { c1: look.c1, c2: look.c2, cp: look.cp, sym, gift: look.gift && byId[look.gift] ? look.gift : null };
+    if (!look) return null;
+    return { c1: "#2a2a2e", c2: "#121214", cp: "#3a3a40", sym: null, gift: look.gift && byId[look.gift] ? look.gift : null };
   }
-  const BACKDROPS = [];
-  if (A.Cat) { const seen = new Set(); for (let ci = 0; ci < A.Cat.cols.length; ci++) { const g = A.Cat.get(`c${ci}.0.${ci % A.Cat.cols[ci][3].length}`); if (g && !seen.has(g.backdrop) && BACKDROPS.length < 21) { seen.add(g.backdrop); BACKDROPS.push({ c1: g.c1, c2: g.c2, cp: g.cp, sym: g.sym }); } } }
 
   const hue = (n) => (Math.abs(Number(n)) * 47) % 360;
   const photoOk = (u) => (LOCAL ? /^https?:\/\/[^"'()\s]+$/ : /^https:\/\/[^"'()\s]+$/).test(u || "") ? u : "";
   function ava(u, cls = "") {
-    const g = styleOf(u.look), photo = photoOk(u.photo);
-    const style = `--h:${hue(u.id)};${g ? vars(g) + ";" : ""}${photo ? `background-image:url('${photo}');` : ""}`;
-    return `<span class="ava ${cls} ${g ? "aring" : ""} ${photo ? "" : "tint"}" style="${style}">${photo ? "" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
+    const photo = photoOk(u.photo);
+    const style = `--h:${hue(u.id)};${photo ? `background-image:url('${photo}');` : ""}`;
+    return `<span class="ava ${cls} ${photo ? "" : "tint"}" style="${style}">${photo ? "" : esc((u.name || "?").trim().charAt(0).toUpperCase())}</span>`;
   }
   function chatAva(c, cls = "") {
     if (c.kind === "dm") return ava(c.peer, cls);
@@ -118,17 +109,11 @@
   const vm = (u) => (A.verMark ? A.verMark(u) : "");      // галочка рядом с именем
   const chatName = (c) => c.kind === "dm" ? esc(c.peer.name) + vm(c.peer) + giftMark(c.peer.look) : esc(c.title) + vm(c);
 
-  // обложка как у профиля в Telegram: цвет фона подарка и символы кольцами вокруг аватарки
-  const RINGS = [[58, 7, 0.55, 20], [90, 11, 0.38, 18], [124, 15, 0.24, 17], [160, 19, 0.13, 15], [198, 23, 0.06, 14]];
-  const ringsHtml = (cy) => RINGS.map(([r, n, o, sz], k) => Array.from({ length: n }, (_, i) => {
-    const a = (i + (k % 2) * 0.5) / n * Math.PI * 2;
-    return `<i style="left:calc(50% + ${(Math.cos(a) * r * 1.35).toFixed(1)}px);top:${(cy + Math.sin(a) * r * 0.8).toFixed(1)}px;opacity:${o};width:${sz}px"></i>`;
-  }).join("")).join("");
   function cover(look, seed, inner, cls = "") {
     const l = safeLook(look);
-    const style = l ? `--c1:${l.c1};--c2:${l.c2};--cp:${l.cp}` + (l.sym ? `;--sym:url('${l.sym}')` : "")
+    const style = l ? `--c1:${l.c1};--c2:${l.c2};--cp:${l.cp}`
       : `--c1:hsl(${hue(seed)} 62% 62%);--c2:hsl(${hue(seed)} 58% 46%);--cp:hsl(${hue(seed)} 60% 32%)`;
-    return `<div class="cover ${cls} ${l && l.sym ? "has" : ""}" style="${style}">${l && l.sym ? `<div class="pf-rings">${ringsHtml(cls.includes("sm") ? 52 : 74)}</div>` : ""}${inner}</div>`;
+    return `<div class="cover ${cls}" style="${style}">${inner}</div>`;
   }
 
   // ---------- фото: сжимаем на устройстве и загружаем ----------
@@ -200,14 +185,14 @@
     const list = $("#chList");
     list.hidden = !!$("#chSearch").value.trim();
     list.innerHTML = chats.length ? chats.map(chatRow).join("")
-      : `<div class="ch-empty"><span class="duck xl" data-duck="hi" data-ny="snowy" data-loop></span><b>Пока нет чатов</b>Найдите игрока по имени или @нику или создайте свою группу или канал.</div>`;
+      : `<div class="ch-empty"><span class="duck xl" data-duck="hi" data-ny="snowy" data-loop></span><b>Пока нет чатов</b>Найдите игрока или создайте группу</div>`;
     if (!chats.length) { A.initDucks(list); A.syncDucks(); }
     firstList = false;
   }
   function showOff() {
     $("#chList").hidden = true; $("#chOff").hidden = false;
-    $("#chOffTitle").textContent = API ? "Откройте в Telegram" : "Чаты скоро заработают";
-    $("#chOffText").textContent = API ? "Чаты работают внутри приложения в Telegram." : "Подключаем сервер для чатов.";
+    $("#chOffTitle").textContent = API ? "Откройте в Telegram" : "Чаты недоступны";
+    $("#chOffText").textContent = API ? "Чаты доступны только в приложении" : "Попробуйте позже";
     $("#chNew").disabled = $("#chSearch").disabled = true;
     A.initDucks($("#chOff")); A.syncDucks();
   }
@@ -248,7 +233,7 @@
     document.body.style.overflow = "hidden";
     A.keepBack = true;
     if (inTg) try { tg.BackButton.show(); } catch {}
-    paintHead(); paintFoot(); paintPin(); setReply(null); paintWall();
+    paintHead(); paintFoot(); paintPin(); setReply(null);
     if (c.kind === "group") loadRoles();
     await pullMessages(true);
     clearInterval(msgT); msgT = setInterval(() => pullMessages(false), 1500);
@@ -271,7 +256,7 @@
     try { c = await call("GET", `/api/chat/${id}`); } catch { return; }
     if (!cur || cur.id !== id) return;
     Object.assign(cur, c);
-    paintHead(); paintFoot(); paintPin(); paintWall();
+    paintHead(); paintFoot(); paintPin();
     if (cur.kind === "group") loadRoles();
   }
   async function loadRoles() {
@@ -304,7 +289,7 @@
       const b = $("#cvJoinBtn");
       if (cur.banned) b.textContent = "Вы заблокированы в этом чате";
       else if (!cur.role) b.textContent = cur.kind === "channel" ? "Подписаться" : "Вступить в группу";
-      else b.textContent = cur.kind === "channel" ? "Отписаться" : "Писать в группу запрещено";
+      else b.textContent = cur.kind === "channel" ? "Отписаться" : "Отправка сообщений запрещена";
       b.disabled = !!cur.banned || (!!cur.role && cur.kind === "group");
       b.classList.toggle("muted", !!cur.role);
     }
@@ -321,13 +306,6 @@
     bar.hidden = !p;
     if (p) { $("#cvPinText").textContent = p.kind === "photo" ? "Фото" : p.gift ? "Подарок" : p.text.slice(0, 80); $("#cvPinX").hidden = !cur.can.pin; }
   }
-  function paintWall() {
-    const l = safeLook(cur.kind === "dm" ? cur.peer.look : cur.look);
-    const w = $("#cvWall");
-    w.style.cssText = l && l.sym ? `--sym:url('${l.sym}');--wc:${l.c1}` : "";
-    w.classList.toggle("has", !!(l && l.sym));
-  }
-
   // служебные сообщения
   function serviceText(m, short) {
     const d = m.data || {}, n = esc(m.user.name), ch = cur ? cur.kind === "channel" : false;
@@ -353,8 +331,6 @@
     }
     const isChannel = cur.kind === "channel";
     const mine = m.user.id === myId && !isChannel;
-    const plain = m.kind !== "photo" && m.kind !== "invite" && !m.gift;   // особый стиль только у обычного текста
-    const g = isChannel || !plain ? null : styleOf(m.user.look);
     const same = (x) => x && x.kind !== "service" && x.kind !== "deleted" && x.user.id === m.user.id && Math.abs(x.created - m.created) < 300 && dayLabel(x.created) === dayLabel(m.created);
     const first = !same(prev), last = !same(next);
     const showAva = !mine && cur.kind === "group";
@@ -363,8 +339,7 @@
     const name = isChannel ? (first ? `<span class="m-name ch">${esc(cur.title)}</span>` : "")
       : first && !mine && cur.kind === "group" ? `<span class="m-name" data-user="${m.user.id}" style="--h:${hue(m.user.id)}"><span>${esc(m.user.name)}</span>${vm(m.user)}${giftMark(m.user.look)}${role ? `<i class="m-role">${esc(role)}</i>` : ""}</span>` : "";
     const q = m.reply && msgs.find((x) => x.id === m.reply && x.kind !== "deleted");
-    const qg = q && !isChannel && styleOf(q.user.look);
-    const quote = q ? `<span class="m-quote ${qg ? "styled" : ""}" data-goto="${q.id}" style="${qg ? vars(qg) : `--h:${hue(q.user.id)}`}"><b>${esc(isChannel ? cur.title : q.user.name)}</b><span>${q.kind === "photo" ? "Фото" : q.gift ? "Подарок" : esc(q.text.slice(0, 90))}</span></span>` : "";
+    const quote = q ? `<span class="m-quote" data-goto="${q.id}" style="--h:${hue(q.user.id)}"><b>${esc(isChannel ? cur.title : q.user.name)}</b><span>${q.kind === "photo" ? "Фото" : q.gift ? "Подарок" : esc(q.text.slice(0, 90))}</span></span>` : "";
     const meta = `<span class="m-meta"><time>${hhmm(m.created)}</time>${mine ? (m.pending ? CLOCK : tick(cur.kind === "dm" && m.id <= peerRead)) : ""}</span>`;
     let body = "", cls = "";
     if (m.kind === "photo" && m.data && photoOk(m.data.url)) {
@@ -373,9 +348,9 @@
     } else if (m.gift && byId[m.gift]) {
       const s = byId[m.gift];
       cls = "giftmsg";
-      body = `<button class="m-giftcard" data-gift="${s.id}" style="${A.bg(s)}"><i class="pat"></i>${A.pic(s, true)}<b>${esc(s.gift)}</b><span>${esc(s.model)}</span></button>
+      body = `<button class="m-giftcard" data-gift="${s.id}">${A.pic(s, true)}<b>${esc(s.gift)}</b></button>
         <span class="m-gift-cap">${mine ? `Вы подарили ${esc(cur.peer ? cur.peer.name : "")}` : `Подарок от ${esc(m.user.name)}`}</span>
-        <span class="m-gift-rows"><span>Модель</span><b>${esc(s.model)}</b><span>Фон</span><b>${esc(s.backdrop)}</b><span>Символ</span><b>${esc(s.symbol)}</b><span>Цена</span><b class="m-price">${STAR}${fmt(s.price)}</b></span>
+        <span class="m-gift-rows"><span>Цена</span><b class="m-price">${STAR}${fmt(s.price)}</b></span>
         <span class="m-gift-btn" data-gift="${s.id}">Посмотреть</span>${m.text ? `<span class="m-text">${esc(m.text)}</span>` : ""}`;
     } else if (m.kind === "invite" && m.data && m.data.card) {
       cls = "invite";
@@ -384,8 +359,8 @@
     const pop = m.pending && !m.popped ? (m.popped = true, "pop send") : shownIds.size && !shownIds.has(m.id) ? "pop" : "";
     return `<div class="m-row ${mine ? "me" : ""} ${first ? "first" : ""} ${last ? "last" : ""} ${pop}" data-row="${m.id}">
       ${showAva ? (last ? `<span class="m-ava" data-user="${m.user.id}">${ava(m.user, "sm")}</span>` : `<span class="m-ava"></span>`) : ""}
-      <div class="msg ${cls} ${g ? "styled" : ""} ${isChannel ? "post" : ""}" data-mid="${m.id}" style="${g ? vars(g) : ""}">
-        ${g ? `<i class="m-pat"></i>` : ""}${name}${quote}${body}${meta}</div>
+      <div class="msg ${cls} ${isChannel ? "post" : ""}" data-mid="${m.id}">
+        ${name}${quote}${body}${meta}</div>
       <i class="m-swipe">${ICON_REPLY}</i></div>`;
   }
   function inviteCard(c) {
@@ -668,12 +643,12 @@
     return (el) => {
       let u = u0, ptab = "gifts";
       const paint = () => {
-        const g = styleOf(u.look), mine = u.id === myId;
+        const mine = u.id === myId;
         const gifts = (u.gifts || []).filter((id) => byId[id]);
         const acts = mine ? "" : `<div class="pn-acts">${actBtn("dm", "Сообщение", "dm")}${actBtn("gift", "Подарок", "gift")}${u.handle ? actBtn("copy", "Ссылка", "link") : ""}</div>`;
-        el.innerHTML = A.profileView(u, { look: safeLook(u.look) || {}, tab: ptab, avaHtml: ava(u, "xl"), giftMark: giftMark(u.look), acts }) + `
+        el.innerHTML = A.profileView(u, { tab: ptab, avaHtml: ava(u, "xl"), giftMark: giftMark(u.look), acts }) + `
           ${mine ? "" : `<section class="list tgp-block"><button class="row pn-row ${u.blocked ? "" : "danger"}" data-act="block">${u.blocked ? "Разблокировать" : "Заблокировать"}</button></section>
-          <p class="pn-note">${u.blocked ? "Игрок не может писать вам в личку и дарить подарки." : "Заблокированный игрок не сможет писать вам в личку и дарить подарки."}</p>`}`;
+          <p class="pn-note">${u.blocked ? "Игрок не может писать вам и дарить подарки" : "Игрок не сможет писать вам и дарить подарки"}</p>`}`;
       };
       el.onclick = async (e) => {
         const tb = e.target.closest("[data-pvtab]");
@@ -710,7 +685,7 @@
             ${c.role && c.role !== "owner" ? actBtn("leave", "Выйти", "leave", "danger") : ""}
           </div>
           ${c.role ? `<section class="list"><label class="row pn-row"><span class="grow">Уведомления в боте</span><input type="checkbox" class="sw" data-mute ${c.muted ? "" : "checked"}></label></section>` : ""}
-          ${c.private ? `<p class="pn-note">Закрытая ${c.kind === "channel" ? "канал" : "группа"}: не видна в поиске, вступить можно только по приглашению участника.</p>` : ""}
+          ${c.private ? `<p class="pn-note">${c.kind === "channel" ? "Закрытый канал" : "Закрытая группа"}. Вступить можно по приглашению</p>` : ""}
           ${c.verified ? `<p class="ch-verified">${vm(c)}${c.kind === "channel" ? "Канал верифицирован" : "Группа верифицирована"} организацией «DuckChance».</p>` : ""}
           ${A.amAdmin ? `<section class="list"><button class="row pn-row" data-act="adminverify">${c.verified ? "Снять галочку (админ)" : "Выдать галочку (админ)"}</button></section>` : ""}
           <section class="list pn-info">
@@ -723,7 +698,7 @@
       };
       el.onchange = async (e) => {
         if (!e.target.matches("[data-mute]")) return;
-        try { const r = await call("POST", `/api/chat/${c.id}/mute`, { on: !e.target.checked }); c = { ...c, muted: r.muted }; toast(r.muted ? "Без звука: бот не будет напоминать об этом чате" : "Уведомления включены"); } catch (er) { e.target.checked = !e.target.checked; fail(er); }
+        try { const r = await call("POST", `/api/chat/${c.id}/mute`, { on: !e.target.checked }); c = { ...c, muted: r.muted }; toast(r.muted ? "Уведомления выключены" : "Уведомления включены"); } catch (er) { e.target.checked = !e.target.checked; fail(er); }
       };
       el.onclick = async (e) => {
         const b = e.target.closest("[data-act]"), ub = e.target.closest("[data-user]");
@@ -757,7 +732,7 @@
           ${row("Отправить в Telegram", null, 'data-act="tg"')}
           ${row("Отправить в чат DuckChance", null, 'data-act="app"')}
           ${row("Скопировать ссылку", null, 'data-act="copy"')}
-        </section><p class="pn-note">В Telegram уйдёт такая же карточка: обложка, название, описание и владелец. По кнопке человек попадёт в ${c.kind === "channel" ? "канал" : "группу"}.</p>`;
+        </section><p class="pn-note">В Telegram придёт такая же карточка с кнопкой</p>`;
       el.onclick = (e) => {
         const b = e.target.closest("[data-act]"); if (!b) return;
         if (b.dataset.act === "copy") copy(link, "Ссылка скопирована");
@@ -784,16 +759,6 @@
     const cx = 300, cy = H / 2, F = "-apple-system, system-ui, sans-serif";
     const bgG = x.createRadialGradient(cx, cy, 40, cx, cy, 900); bgG.addColorStop(0, c1); bgG.addColorStop(1, c2);
     x.fillStyle = bgG; x.fillRect(0, 0, W, H);
-    if (l && l.sym) {
-      try {
-        const sym = await loadImg(l.sym, true), t = document.createElement("canvas"); t.width = t.height = 96;
-        const tx = t.getContext("2d"); tx.drawImage(sym, 0, 0, 96, 96); tx.globalCompositeOperation = "source-in"; tx.fillStyle = cp; tx.fillRect(0, 0, 96, 96);
-        [[190, 8, .5, 58], [280, 12, .34, 52], [380, 16, .2, 46], [490, 22, .11, 40], [610, 28, .06, 36]].forEach(([r, n, o, s], k) => {
-          for (let i = 0; i < n; i++) { const a = (i + (k % 2) * .5) / n * Math.PI * 2; x.globalAlpha = o; x.drawImage(t, cx + Math.cos(a) * r - s / 2, cy + Math.sin(a) * r * .82 - s / 2, s, s); }
-        });
-        x.globalAlpha = 1;
-      } catch {}
-    }
     x.save(); x.beginPath(); x.arc(cx, cy, 130, 0, Math.PI * 2); x.closePath();
     x.shadowColor = "rgba(0,0,0,.25)"; x.shadowBlur = 30; x.fillStyle = `hsl(${h},60%,55%)`; x.fill(); x.shadowBlur = 0; x.clip();
     let drew = false;
@@ -847,7 +812,7 @@
     return (el) => {
       const d = { title: c.title, about: c.about || "", photo: c.photo || "", look: c.look, handle: c.handle || "", private: !!c.private };
       let hState = "";
-      const hint = "По ссылке группу находят через поиск. Латиница, цифры и подчёркивание, от 4 символов.";
+      const hint = "От 4 символов: латиница, цифры, _";
       const gifts = [...new Set([...st().inv].sort((a, b) => byId[b.id].price - byId[a.id].price).map((x) => x.id))];
       const paint = () => {
         const l = safeLook(d.look);
@@ -859,20 +824,17 @@
           </section>
           ${c.role === "owner" ? `<h4 class="sec-title">Галочка</h4>
             ${c.verified ? `<div class="pe-checks st-checks">${Object.entries(A.CHECKS || {}).map(([k, x]) => `<button class="pe-check ${c.check === k ? "on" : ""}" data-act="chk" data-chk="${k}">${A.check(k)}<span>${x.name}</span></button>`).join("")}</div>`
-              : `<section class="list"><button class="row pn-row" data-act="buycheck"><span class="grow">Купить галочку ${c.kind === "channel" ? "каналу" : "группе"}</span><span class="pn-val">${STAR}100</span></button></section>
-                 <p class="pn-note">Галочка рядом с названием и надпись «верифицирован организацией DuckChance».</p>`}` : ""}
+              : `<section class="list"><button class="row pn-row" data-act="buycheck"><span class="grow">Купить галочку ${c.kind === "channel" ? "каналу" : "группе"}</span><span class="pn-val">${STAR}100</span></button></section>`}` : ""}
           <h4 class="sec-title">Публичная ссылка</h4>
           <section class="list st-form"><label class="st-handle"><span>@</span><input class="st-in" data-f="handle" maxlength="24" placeholder="ссылка" value="${esc(d.handle)}" autocapitalize="off" autocomplete="off" spellcheck="false"></label></section>
           <p class="pn-note st-hint">${hState || hint}</p>
-          ${c.role === "owner" ? `<section class="list"><label class="row pn-row"><span class="grow">Закрытая</span><input type="checkbox" class="sw" data-private ${d.private ? "checked" : ""}></label></section>
-          <p class="pn-note">Закрытую ${c.kind === "channel" ? "канал" : "группу"} не найти в поиске, вступить можно только по приглашению участника.</p>` : ""}
-          <h4 class="sec-title">Обложка</h4>
+          ${c.role === "owner" ? `<section class="list"><label class="row pn-row"><span class="grow">${c.kind === "channel" ? "Закрытый канал" : "Закрытая группа"}</span><input type="checkbox" class="sw" data-private ${d.private ? "checked" : ""}></label></section>
+          <p class="pn-note">Не видно в поиске, вступить можно по приглашению</p>` : ""}
+          ${gifts.length ? `<h4 class="sec-title">Подарок у названия</h4>
           <div class="st-looks">
             <button class="st-look none ${!l ? "on" : ""}" data-look="-1">Нет</button>
-            ${gifts.map((id) => `<button class="st-look ${l && l.gift === id ? "on" : ""} ${SPECIAL.has(byId[id].gift) ? "special" : ""}" data-gl="${id}">${A.chip(byId[id])}</button>`).join("")}
-            ${BACKDROPS.map((b, i) => `<button class="st-look color ${l && !l.gift && l.c1 === b.c1 ? "on" : ""}" data-bl="${i}" style="background:radial-gradient(circle at 50% 35%, ${b.c1}, ${b.c2})"></button>`).join("")}
-          </div>
-          <p class="pn-note">Обложку видно в профиле ${c.kind === "channel" ? "канала" : "группы"}, на фоне чата и на карточках приглашений.</p>
+            ${gifts.map((id) => `<button class="st-look ${l && l.gift === id ? "on" : ""}" data-gl="${id}">${A.chip(byId[id])}</button>`).join("")}
+          </div>` : ""}
           <section class="list">
             ${c.kind === "group" && c.can.ban ? row("Разрешения", `${Object.values(c.perms || {}).filter(Boolean).length}/5`, 'data-act="perms"') : ""}
             ${c.can.promote ? row("Администраторы", "", 'data-act="admins"') : ""}
@@ -891,22 +853,21 @@
         const h = d.handle.trim().replace(/^@/, "");
         hT = setTimeout(async () => {
           if (!h || h === c.handle) hState = "";
-          else try { const r = await call("GET", "/api/handle?h=" + encodeURIComponent(h)); hState = !r.valid ? `<span class="bad">Только латиница, цифры и _, от 4 до 24 символов</span>` : r.free ? `<span class="ok">@${esc(h)} свободно</span>` : `<span class="bad">@${esc(h)} занято</span>`; } catch {}
+          else try { const r = await call("GET", "/api/handle?h=" + encodeURIComponent(h)); hState = !r.valid ? `<span class="bad">От 4 до 24 символов: латиница, цифры, _</span>` : r.free ? `<span class="ok">@${esc(h)} свободно</span>` : `<span class="bad">@${esc(h)} занято</span>`; } catch {}
           const n = el.querySelector(".st-hint"); if (n) n.innerHTML = hState || hint;
         }, 350);
       };
       el.addEventListener("change", (e) => { if (e.target.matches("[data-private]")) d.private = e.target.checked; });
       el.onclick = async (e) => {
-        const b = e.target.closest("[data-act],[data-look],[data-gl],[data-bl]"); if (!b) return;
+        const b = e.target.closest("[data-act],[data-look],[data-gl]"); if (!b) return;
         if (b.dataset.look) { d.look = null; hap.select(); return paint(); }
-        if (b.dataset.gl) { const g = byId[b.dataset.gl]; d.look = { c1: g.c1, c2: g.c2, cp: g.cp, sym: g.sym, gift: g.id }; hap.select(); return paint(); }
-        if (b.dataset.bl) { const k = BACKDROPS[Number(b.dataset.bl)]; d.look = { c1: k.c1, c2: k.c2, cp: k.cp, sym: k.sym }; hap.select(); return paint(); }
+        if (b.dataset.gl) { const g = byId[b.dataset.gl]; d.look = safeLook({ gift: g.id }); hap.select(); return paint(); }
         const a = b.dataset.act;
         if (a === "photo") { try { const ph = await upload(640, true); if (ph) { d.photo = ph.url; paint(); } } catch (er) { fail(er); } }
         if (a === "nophoto") { d.photo = ""; paint(); }
         if (a === "buycheck") {
           if (!(await confirmBox(`Купить галочку ${c.kind === "channel" ? "каналу" : "группе"} за 100 звёзд?`))) return;
-          try { const r = await call("POST", `/api/chat/${c.id}/verify`, {}); if (r.state) A.applyServer(r.state); Object.assign(c, r); hap.win(); toast("Галочка ваша, выберите дизайн"); paint(); refreshChat(); }
+          try { const r = await call("POST", `/api/chat/${c.id}/verify`, {}); if (r.state) A.applyServer(r.state); Object.assign(c, r); hap.win(); toast("Галочка куплена, выберите дизайн"); paint(); refreshChat(); }
           catch (er) { toast(er && er.message === "not enough stars" ? "Не хватает звёзд" : "Не получилось купить"); }
           return;
         }
@@ -916,7 +877,7 @@
         if (a === "members") push(membersScreen(c, false));
         if (a === "bans") push(membersScreen(c, true));
         if (a === "drop") {
-          if (!(await confirmBox(`Удалить ${c.kind === "channel" ? "канал" : "группу"} «${c.title}» навсегда? Все сообщения пропадут.`))) return;
+          if (!(await confirmBox(`Удалить ${c.kind === "channel" ? "канал" : "группу"} «${c.title}» ? Сообщения будут удалены безвозвратно.`))) return;
           try { await call("POST", `/api/chat/${c.id}/drop`, {}); closeSheet(); closeChat(); toast("Удалено"); } catch (er) { fail(er); }
         }
       };
@@ -940,7 +901,7 @@
     return (el) => {
       const perms = { ...c.perms };
       el.innerHTML = `<h4 class="sec-title">Что могут участники</h4><section class="list">${Object.keys(PERM_LABELS).map((k) => toggle(PERM_LABELS[k], k, perms[k])).join("")}</section>
-        <p class="pn-note">Владелец и администраторы могут всё это всегда.</p>`;
+        <p class="pn-note">На администраторов не распространяется</p>`;
       el.onchange = async (e) => {
         const k = e.target.dataset.k; if (!k) return;
         perms[k] = e.target.checked; hap.select();
@@ -958,7 +919,7 @@
         const admins = list.filter((u) => u.role !== "member");
         el.innerHTML = `<section class="list ch-list">${admins.map((u) => `<button class="ch-row slim" data-user="${u.id}">${ava(u, "sm2")}<span class="ch-main"><span class="ch-l1"><b>${esc(u.name)}</b>${u.title ? `<i class="m-role">${esc(u.title)}</i>` : ""}</span><span class="ch-l2"><span class="ch-prev">${u.role === "owner" ? "владелец" : "администратор"}</span></span></span></button>`).join("")}</section>
           <section class="list">${row("Добавить администратора", null, 'data-act="add"', "accent")}</section>
-          <p class="pn-note">Админу можно дать префикс: короткую подпись рядом с именем в сообщениях, например «модератор».</p>`;
+          <p class="pn-note">Для каждого можно задать права и подпись</p>`;
         el.onclick = (e) => {
           if (e.target.closest('[data-act="add"]')) return push(pickMemberScreen(list.filter((u) => u.role === "member"), (u) => push(adminScreen(c, u))));
           const b = e.target.closest("[data-user]"); if (!b) return;
@@ -971,7 +932,7 @@
   }
   function pickMemberScreen(list, fn) {
     return (el) => {
-      el.innerHTML = list.length ? `<section class="list ch-list">${list.map(userRow).join("")}</section>` : `<div class="ch-empty">Нет участников, кого можно назначить</div>`;
+      el.innerHTML = list.length ? `<section class="list ch-list">${list.map(userRow).join("")}</section>` : `<div class="ch-empty">Некого назначить</div>`;
       el.onclick = (e) => { const b = e.target.closest("[data-user]"); if (b) fn(list.find((u) => u.id === Number(b.dataset.user))); };
       return { title: "Выберите участника" };
     };
@@ -984,8 +945,8 @@
       const keys = Object.keys(RIGHT_LABELS).filter((k) => k !== "post" || c.kind === "channel");
       el.innerHTML = `<div class="pn-who">${ava(u, "lg")}<b>${esc(u.name)}${vm(u)}${giftMark(u.look)}</b><span>${esc(at(u) || seenText(u))}</span></div>
         <h4 class="sec-title">Префикс</h4><section class="list st-form"><input class="st-in" data-f="title" maxlength="16" placeholder="админ" value="${esc(title)}"></section>
-        <p class="pn-note">Виден рядом с именем в сообщениях вместо слова «админ».</p>
-        <h4 class="sec-title">Что может этот администратор</h4>
+        <p class="pn-note">Показывается рядом с именем</p>
+        <h4 class="sec-title">Права</h4>
         <section class="list">${keys.map((k) => toggle(RIGHT_LABELS[k], k, rights[k], c.role !== "owner" && !(c.can && c.can[k]))).join("")}</section>
         ${isAdmin ? `<section class="list"><button class="row pn-row danger" data-act="demote">Разжаловать</button></section>` : ""}`;
       el.oninput = (e) => { if (e.target.dataset.f === "title") title = e.target.value; };
@@ -1010,7 +971,7 @@
       let title = u.title || "";
       el.innerHTML = `<div class="pn-who">${ava(u, "lg")}<b>${esc(u.name)}</b><span>${u.role === "owner" ? "владелец" : "участник"}</span></div>
         <h4 class="sec-title">Префикс</h4><section class="list st-form"><input class="st-in" data-f="title" maxlength="16" placeholder="${u.role === "owner" ? "владелец" : "без префикса"}" value="${esc(title)}"></section>
-        <p class="pn-note">Виден рядом с именем в сообщениях группы.</p>`;
+        <p class="pn-note">Показывается рядом с именем</p>`;
       el.oninput = (e) => { if (e.target.dataset.f === "title") title = e.target.value; };
       return { title: "Префикс", act: { label: "Готово", fn: async () => {
         try { await call("POST", `/api/chat/${c.id}/title`, { user: u.id, title: title.trim() }); hap.win(); loadRolesIf(c); pop(); } catch (er) { fail(er); }
@@ -1022,7 +983,7 @@
       el.innerHTML = `<div class="ch-empty">Загружаем…</div>`;
       const role = { owner: "владелец", admin: "админ" };
       const kick = async (u, ban) => {
-        if (!(await confirmBox(ban ? `Заблокировать ${u.name}? Вернуться он не сможет.` : `Удалить ${u.name}?`))) return;
+        if (!(await confirmBox(ban ? `Заблокировать ${u.name}? Вернуться будет нельзя.` : `Удалить ${u.name}?`))) return;
         try { await call("POST", `/api/chat/${c.id}/ban`, { user: u.id, ban }); hap.soft(); c.members = Math.max(0, c.members - 1); load(); } catch (er) { fail(er); }
       };
       const load = () => call("GET", `/api/chat/${c.id}/members`).then((r) => {
@@ -1054,7 +1015,7 @@
   function handleScreen() {
     return (el) => {
       let h = (me && me.handle) || "", bio = (me && me.bio) || "", state = "";
-      const rules = "Латиница, цифры и подчёркивание, от 4 символов. По этому имени вас найдут в поиске, оно уникально.";
+      const rules = "От 4 символов: латиница, цифры, _. По имени вас можно найти в поиске.";
       el.innerHTML = `<div class="pn-who">${ava({ id: myId, name: user ? user.first_name : "Вы", photo: user && user.photo_url, look: A.bannerLook() }, "lg")}<b>${esc(user ? [user.first_name, user.last_name].filter(Boolean).join(" ") : "Вы")}</b><span>${h ? "@" + esc(h) : "имя пользователя не задано"}</span></div>
         <h4 class="sec-title">Имя пользователя</h4>
         <section class="list st-form"><label class="st-handle"><span>@</span><input class="st-in" data-f="h" maxlength="24" placeholder="имя" value="${esc(h)}" autocapitalize="off" autocomplete="off" spellcheck="false"></label></section>
@@ -1069,7 +1030,7 @@
         clearTimeout(t);
         t = setTimeout(async () => {
           if (!h || h === (me && me.handle)) state = "";
-          else try { const r = await call("GET", "/api/handle?h=" + encodeURIComponent(h)); state = !r.valid ? `<span class="bad">Только латиница, цифры и _, от 4 до 24 символов</span>` : r.free ? `<span class="ok">@${esc(h)} свободно</span>` : `<span class="bad">@${esc(h)} уже занято</span>`; } catch {}
+          else try { const r = await call("GET", "/api/handle?h=" + encodeURIComponent(h)); state = !r.valid ? `<span class="bad">От 4 до 24 символов: латиница, цифры, _</span>` : r.free ? `<span class="ok">@${esc(h)} свободно</span>` : `<span class="bad">@${esc(h)} уже занято</span>`; } catch {}
           el.querySelector(".st-hint").innerHTML = state || rules;
         }, 350);
       };
@@ -1093,7 +1054,7 @@
     $("#pkTools").hidden = true;
     const items = st().inv.filter((it) => !it.stake).sort((a, b) => byId[b.id].price - byId[a.id].price);
     $("#pkBody").innerHTML = items.length ? `<div class="grid">${items.map((it) => A.invTile(it)).join("")}</div>`
-      : `<div class="ch-empty">Свободных подарков нет. Подарки в стейкинге передать нельзя.</div>`;
+      : `<div class="ch-empty">Нет доступных подарков</div>`;
     openSheet(pick);
   }
   function pickUser(uid) {
@@ -1130,16 +1091,15 @@
     if (it.stake) return toast("Подарок в стейкинге");
     const s = byId[it.id];
     const meCard = { id: myId, name: user ? user.first_name : "Вы", photo: user && user.photo_url, look: A.bannerLook() };
-    $("#sdBody").innerHTML = `<div class="sd-art" style="${A.bg(s)}"><i class="pat"></i><span class="anim"></span>${A.pic(s, true, true)}</div>
-      <div class="sd-name"><b>${esc(s.gift)}</b><span>${esc(s.model)}</span></div>
-      <div class="sd-attrs"><span><i>Модель</i>${esc(s.model)}</span><span><i>Фон</i>${esc(s.backdrop)}</span><span><i>Символ</i>${esc(s.symbol)}</span></div>
+    $("#sdBody").innerHTML = `<div class="sd-art"><span class="anim"></span>${A.pic(s, true, true)}</div>
+      <div class="sd-name"><b>${esc(s.gift)}</b></div>
       <div class="sd-flow"><span class="sd-p">${ava(meCard, "lg")}<i>Вы</i></span><svg viewBox="0 0 48 24"><path d="M2 12h40M34 4l8 8-8 8" /></svg><span class="sd-p">${ava(peer, "lg")}<i>${esc(peer.name)}</i></span></div>
       <section class="list sd-rows">
         <div class="row"><span class="grow">Получатель</span><b>${esc(peer.handle ? "@" + peer.handle : peer.name)}</b></div>
         <div class="row"><span class="grow">Цена подарка</span><b class="sd-star">${STAR} ${fmt(s.price)}</b></div>
         <div class="row"><span class="grow">Комиссия</span><b class="ok">Бесплатно</b></div>
       </section>
-      <p class="sd-text">После передачи подарок пропадёт из вашей коллекции. Отменить передачу будет нельзя.</p>
+      <p class="sd-text">Отменить передачу нельзя</p>
       <button class="cta inline" id="sdGo">Передать</button>`;
     openSheet($("#sendSheet"));
     if (sdAnim) { try { sdAnim.destroy(); } catch {} sdAnim = null; }
@@ -1156,7 +1116,7 @@
     const it = st().inv.find((x) => x.uid === uid);
     if (!it || it.stake) return;
     const s = byId[it.id], btn = $("#sdGo");
-    if (s.price >= 10000 && !(await confirmBox(`Передать ${s.gift} (${s.model}) за ${A.fmtS(s.price)} ⭐ игроку ${peer.name}? Вернуть подарок нельзя.`))) return;
+    if (s.price >= 10000 && !(await confirmBox(`Передать ${s.gift} за ${A.fmtS(s.price)} ⭐ игроку ${peer.name}? Вернуть подарок нельзя.`))) return;
     btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`;
     let r;
     try { r = await call("POST", "/api/gift/send", { to: peer.id, uid }); } catch (e) { btn.disabled = false; btn.textContent = "Передать"; A.syncWallet(); return fail(e); }
@@ -1202,7 +1162,7 @@
     const it = st().inv.find((x) => x.uid === uid); if (!it || it.stake) return;
     lockUid = uid;
     const s = byId[it.id];
-    $("#lkGift").innerHTML = `${A.chip(s)}<span class="grow"><b>${esc(s.gift)}</b> <span class="hint">${esc(s.model)}</span><br><span class="hint">${STAR} ${fmt(s.price)}</span></span>`;
+    $("#lkGift").innerHTML = `${A.chip(s)}<span class="grow"><b>${esc(s.gift)}</b><br><span class="hint">${STAR} ${fmt(s.price)}</span></span>`;
     renderPlans(s);
     openSheet($("#lockSheet"));
   }
@@ -1272,14 +1232,12 @@
       unstake(uid);
     };
     $("#gcSend").onclick = () => {
-      if (!canUse) return toast(API ? "Передача работает в Telegram" : "Передача заработает после запуска сервера");
+      if (!canUse) return toast(API ? "Передача доступна в Telegram" : "Передача недоступна");
       pickUser(uid);
     };
   };
 
   // ---------- связь с ядром ----------
-  A.styleOf = styleOf;
-  A.SPECIAL = SPECIAL;
   A.onProfile = () => { renderStakes(); if (A.paintMyProfile) A.paintMyProfile(); };
   A.openChat = (id) => { closeSheet(); return openChat(id); };
   // загрузка файла целиком (музыка, видео и фото для историй)
@@ -1311,10 +1269,10 @@
     A.live = c;
     A.applyPrices(c.floors || null);
     try { localStorage.setItem("dc_cfg", JSON.stringify({ rtp: c.rtp, modes: c.modes })); } catch {}   // шансы: со следующего запуска
-    const t = $("#refTerms"); if (t) t.textContent = `${fmt(c.ref_bonus)} звёзд за каждого друга, который придёт по вашей ссылке и сыграет первую игру или пополнит баланс`;
+    const t = $("#refTerms"); if (t) t.textContent = `${fmt(c.ref_bonus)} звёзд за друга после первой игры или пополнения`;
     $("#adminBtn").hidden = !c.admin;
     A.isAdmin = c.admin;
-    lockScreen(c.banned ? "Доступ ограничен" : c.maintenance ? "Технические работы" : "", c.banned ? "Ваш аккаунт заблокирован. Напишите в поддержку бота." : c.maint_text);
+    lockScreen(c.banned ? "Доступ ограничен" : c.maintenance ? "Технические работы" : "", c.banned ? "Аккаунт заблокирован. Напишите в поддержку." : c.maint_text);
     A.renderTasks();
   }
   function lockScreen(title, text) {
@@ -1344,13 +1302,13 @@
       A.applyReward(r, "Промокод");
       syncMe(true);
     } catch (e) {
-      throw e.status === 404 ? "Такого промокода нет" : e.status === 409 ? "Вы уже активировали этот промокод" : e.status === 410 ? "Промокод закончился или истёк"
+      throw e.status === 404 ? "Промокод не найден" : e.status === 409 ? "Промокод уже активирован" : e.status === 410 ? "Промокод больше не действует"
         : e.status === 429 ? "Слишком много попыток, подождите" : "Нет связи с сервером";
     }
   };
   A.checkTask = async (id) => {
     try { const r = await call("POST", "/api/task/check", { id }); A.applyServer(r.state); return r.reward; } catch (e) {
-      throw e.status === 412 ? "Сначала подпишитесь, потом проверьте" : e.status === 424 ? "Не получилось проверить подписку, попробуйте позже"
+      throw e.status === 412 ? "Вы ещё не подписались" : e.status === 424 ? "Не удалось проверить подписку"
         : e.status === 409 ? "Задание уже выполнено" : "Нет связи с сервером";
     }
   };
@@ -1410,7 +1368,7 @@
     $("#liveFeed").innerHTML = f.feed.length ? f.feed.slice(0, 20).map((x) => {
       const g = x.gift && byId[x.gift] ? byId[x.gift] : A.bestGift(x.value);
       return `<div class="live-item">${g ? A.chip(g, "sm") : ava(x.user, "sm")}<span><b>${esc(x.user.name)}</b><em>${MODE_NAME[x.mode] || ""}${x.mult ? " · ×" + String(x.mult).replace(".", ",") : ""} · ${STAR}${A.fmtS(x.value)}</em></span></div>`;
-    }).join("") : `<div class="live-item"><span><em>Здесь появятся выигрыши игроков</em></span></div>`;
+    }).join("") : `<div class="live-item"><span><em>Выигрышей пока нет</em></span></div>`;
   }
 
   // реферальный баннер: сервер рисует анимацию, Telegram даёт выбрать чат
@@ -1423,7 +1381,7 @@
     btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`;
     call("POST", "/api/ref/share", {})
       .then((r) => tg.shareMessage(r.id, (ok) => { if (ok) { hap.win(); toast("Приглашение отправлено"); } }))
-      .catch(() => { const link = `https://t.me/${A.BOT_USERNAME}?start=ref_${myId}`; try { tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Залетай в DuckChance: выбивай NFT-подарки Telegram")}`); } catch {} })
+      .catch(() => { const link = `https://t.me/${A.BOT_USERNAME}?start=ref_${myId}`; try { tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("DuckChance — игры на NFT-подарки Telegram")}`); } catch {} })
       .finally(() => { sharing = false; btn.disabled = false; btn.textContent = was; });
     return true;
   };
@@ -1442,10 +1400,6 @@
   };
 
   A.initSocial = () => {
-    // отметка особого стиля на подарках в выборе обложки
-    new MutationObserver(() => all("#bnGifts [data-g]").forEach((b) => b.classList.toggle("special", SPECIAL.has(byId[b.dataset.g].gift))))
-      .observe($("#bnGifts"), { childList: true });
-
     $("#chList").addEventListener("click", (e) => { const r = e.target.closest("[data-chat]"); if (r) { hap.select(); openChat(Number(r.dataset.chat)); } });
     $("#chFound").addEventListener("click", async (e) => {
       const r = e.target.closest("[data-chat]"), u = e.target.closest("[data-user]");
@@ -1471,7 +1425,7 @@
       const b = e.target.closest("[data-k]"); if (!b) return;
       kind = b.dataset.k; hap.select();
       all("#ncKind button").forEach((x) => x.classList.toggle("on", x === b));
-      $("#ncHint").textContent = kind === "group" ? "В группе пишут все участники." : "В канале пишете вы и назначенные админы, остальные читают.";
+      $("#ncHint").textContent = kind === "group" ? "Писать могут все участники" : "Писать могут только администраторы";
     });
     $("#ncGo").addEventListener("click", async () => {
       const title = $("#ncTitle").value.trim();

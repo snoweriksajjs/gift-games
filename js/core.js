@@ -15,11 +15,11 @@
   // свежие настройки с сервера (App.live) важнее сохранённых с прошлого запуска
   const rtp = (mode) => { const L = App.live || CFG; return clampRtp((L.modes || {})[mode] ?? L.rtp ?? HOUSE); };
 
-  // Каталог из gifts.js собирается на лету (window.Cat): около полумиллиона подарков «модель + фон».
+  // Каталог из gifts.js (window.Cat): один подарок на коллекцию, модель выпадает при выводе.
   // byId[номер] отдаёт подарок, как раньше обычный словарь.
   const Cat = window.Cat;
   const byId = new Proxy({}, { get: (_, id) => (typeof id === "string" && Cat ? Cat.get(id) : undefined), has: (_, id) => !!(Cat && Cat.get(id)) });
-  // Цена подарка = минимальная цена его коллекции на рынке (Fragment) × множитель редкости модели, фона и символа.
+  // Цена подарка = минимальная цена его коллекции на рынке (Fragment), одна для всех моделей.
   // Свежие минимальные цены присылает сервер, последние сохранены на устройстве; запасные лежат в gifts.js.
   let shownFloors = "null";
   function setPrices(floors) { if (Cat) Cat.setFloors(floors); shownFloors = JSON.stringify(floors || null); }
@@ -31,7 +31,8 @@
   const inTg = !!(tg && tg.initData);
   if (inTg) {
     try {
-      tg.ready(); tg.expand(); tg.setHeaderColor("secondary_bg_color");
+      tg.ready(); tg.expand(); tg.setHeaderColor("#0a0a0a"); tg.setBackgroundColor && tg.setBackgroundColor("#0a0a0a");
+      tg.setBottomBarColor && tg.setBottomBarColor("#0a0a0a");
       tg.disableVerticalSwipes && tg.disableVerticalSwipes();
       if (tg.requestFullscreen && /ios|android/.test(tg.platform)) tg.requestFullscreen();
     } catch {}
@@ -145,7 +146,7 @@
     inactive = true;
     const el = document.createElement("div");
     el.className = "lock-screen"; el.id = "tabLock";
-    el.innerHTML = `<b>DuckChance открыт в другом окне</b><p>Играть можно только в одном окне, иначе выигрыши могут потеряться.</p><button class="mini-btn" id="tabHere">Играть здесь</button>`;
+    el.innerHTML = `<b>DuckChance открыт в другом окне</b><p>Играть можно только в одном окне</p><button class="mini-btn" id="tabHere">Играть здесь</button>`;
     document.body.appendChild(el);
     el.querySelector("#tabHere").onclick = () => location.reload();
   });
@@ -288,22 +289,21 @@
   }
 
   // ---------- разметка подарков ----------
-  const bg = (s) => `--c1:${s.c1};--c2:${s.c2};--ct:${s.ct};--cp:${s.cp};--sym:url('${s.sym}')`;
   // если картинки нет на CDN, берём её с API того же сервиса (cdn …/models/Подарок/png/Модель.png → api …/model/Подарок/Модель.png)
   window.giftImgFallback = (img) => { img.onerror = null; img.src = img.src.replace("cdn.changes.tg/gifts/models/", "api.changes.tg/model/").replace("/png/", "/") + "?size=256"; };
   // в плитках и фишках берём картинку 128 px (около 25 КБ вместо 80 КБ и в 16 раз меньше памяти), крупно показываем оригинал
-  const thumbOf = (s) => `https://api.changes.tg/model/${encodeURIComponent(s.gift.replace(/\u2019/g, "'"))}/${encodeURIComponent(s.model.replace(/\u2019/g, "'"))}.png?size=128`;
+  const thumbOf = (s) => `https://api.changes.tg/model/${encodeURIComponent(s.gift.replace(/\u2019/g, "'"))}/Original.png?size=128`;
   window.giftThumbFallback = (img) => { img.onerror = () => giftImgFallback(img); img.src = img.dataset.full; };
   const pic = (s, eager, full) => full
     ? `<img src="${s.img}" alt="" ${eager ? "" : 'loading="lazy"'} decoding="async" draggable="false" onerror="giftImgFallback(this)">`
     : `<img src="${thumbOf(s)}" data-full="${s.img}" width="128" height="128" alt="" ${eager ? "" : 'loading="lazy"'} decoding="async" draggable="false" onerror="giftThumbFallback(this)">`;
   function tile(s, cls = "", attrs = "", o = {}) {
-    return `<div class="gift ${cls}" style="${bg(s)}" ${attrs} tabindex="0" role="button" aria-label="${s.gift}, ${s.model}, ${fmt(s.price)} звёзд${o.label || ""}">
-      <i class="pat"></i><span class="rib">${o.rib || String(s.rare).replace(".", ",") + "%"}</span>${o.badge ? `<span class="xb">${o.badge}</span>` : ""}${pic(s)}
-      <span class="nm">${s.gift}</span><span class="md">${s.model}</span>
+    return `<div class="gift ${cls}" ${attrs} tabindex="0" role="button" aria-label="${s.gift}, ${fmt(s.price)} звёзд${o.label || ""}">
+      ${o.rib ? `<span class="rib">${o.rib}</span>` : ""}${o.badge ? `<span class="xb">${o.badge}</span>` : ""}${pic(s)}
+      <span class="nm">${s.gift}</span>
       <span class="pr">${STAR}${fmtS(s.price)}</span></div>`;
   }
-  const chip = (s, cls = "") => `<span class="chip ${cls}" style="${bg(s)}"><i class="pat"></i>${pic(s, true)}</span>`;
+  const chip = (s, cls = "") => `<span class="chip ${cls}">${pic(s, true)}</span>`;
   const starChip = `<span class="chip stars">${STAR}</span>`;
 
   // самый дорогой подарок, на который хватает суммы
@@ -362,7 +362,7 @@
       root.innerHTML = `
         <svg class="ring" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="172" class="track"/><path class="zone" d=""/><path class="bonus" d=""/></svg>
         <span class="bonus-duck duck" data-duck="presents" hidden></span>
-        <button class="face" aria-label="Проиграть анимацию подарка"><i class="pat spin"></i><span class="face-art" aria-hidden="true"></span>
+        <button class="face" aria-label="Проиграть анимацию подарка"><span class="face-art" aria-hidden="true"></span>
           <span class="face-read"><span class="chance" aria-live="polite"></span><span class="chance-label"></span></span></button>
         <div class="orbit" aria-hidden="true"><div class="tail"></div><div class="thumb"><i></i></div></div>`;
       this.zone = $(".zone", root); this.bonus = $(".bonus", root); this.bonusDuck = $(".bonus-duck", root); this.face = $(".face", root); this.art = $(".face-art", root);
@@ -401,7 +401,6 @@
       const token = ++this.token;
       if (this.anim) { try { this.anim.destroy(); } catch {} this.anim = null; }
       this.face.classList.toggle("has", !!s);
-      this.face.style.cssText = s ? bg(s) : "";
       this.art.classList.remove("playing");
       this.art.innerHTML = s ? `<span class="anim"></span>${pic(s, true, true)}` : "";
       if (!s || REDUCED || !window.lottie) return;
@@ -566,8 +565,8 @@
         ? [...state.inv].sort((a, b) => byId[b.id].price - byId[a.id].price)
           .map((it) => invTile(it, stake.uids.has(it.uid) ? "sel" : "")).join("")
         : state.balance > 0
-          ? `<div class="empty">Подарков пока нет. Поставьте звёзды: введите сумму выше, а подарки появятся, когда выиграете.</div>`
-          : `<div class="empty start-empty"><b>У вас пока 0 звёзд</b><span>Заберите бесплатное яйцо со звёздами или пополните баланс</span>
+          ? `<div class="empty">Подарков пока нет</div>`
+          : `<div class="empty start-empty"><b>На балансе 0 звёзд</b><span>${freeEggReady() ? "Откройте бесплатное яйцо или пополните баланс" : "Пополните баланс, чтобы играть"}</span>
               <span class="start-btns">${freeEggReady() ? `<button class="mini-btn" data-start="egg">Забрать бесплатное яйцо</button>` : ""}<button class="mini-btn ${freeEggReady() ? "ghost" : ""}" data-start="deposit">Пополнить</button></span></div>`;
     }
     if (App.mode && App.mode.onStake) App.mode.onStake();
@@ -632,10 +631,10 @@
   }
   function moneyErr(e) {
     const t = e && e.message, s = e && e.status;
-    return t === "not enough stars" ? "Не хватает звёзд" : t === "gift not yours" ? "Подарок уже недоступен, обновили список"
-      : s === 426 ? "Обновите приложение: закройте его и откройте заново" : s === 428 ? "Подключаемся к серверу, попробуйте через секунду"
-      : s === 429 ? "Слишком быстро, подождите секунду" : t === "chance too low" ? "Шанс меньше 1%: выберите цель дешевле"
-      : t === "target too cheap" ? "Цель должна быть дороже ставки" : t === "free egg used" ? "Бесплатное яйцо сегодня уже забрано"
+    return t === "not enough stars" ? "Не хватает звёзд" : t === "gift not yours" ? "Подарок уже недоступен"
+      : s === 426 ? "Вышло обновление, перезапустите приложение" : s === 428 ? "Нет соединения, попробуйте ещё раз"
+      : s === 429 ? "Слишком часто, подождите" : t === "chance too low" ? "Шанс меньше 1%, выберите цель дешевле"
+      : t === "target too cheap" ? "Цель должна быть дороже ставки" : t === "free egg used" ? "Следующее бесплатное яйцо завтра"
       : s >= 500 || !s ? "Сервер не отвечает, ставка не списана" : "Не получилось, попробуйте ещё раз";
   }
   async function money(path, body) {
@@ -662,9 +661,8 @@
     prize = { gift, uid };
     if (prizeAnim) { try { prizeAnim.destroy(); } catch {} prizeAnim = null; }
     resGift.className = "res-art" + (gift ? "" : " stars");
-    resGift.style.cssText = gift ? bg(gift) : "";
-    resGift.innerHTML = gift ? `<i class="pat"></i><span class="anim"></span>${pic(gift, true, true)}` : `<b>${STAR}${fmt(stars)}</b>`;
-    $("#resTitle").innerHTML = gift ? `${gift.gift} <span class="hint">${gift.model}</span>` : "Звёзды на балансе";
+    resGift.innerHTML = gift ? `<span class="anim"></span>${pic(gift, true, true)}` : `<b>${STAR}${fmt(stars)}</b>`;
+    $("#resTitle").innerHTML = gift ? gift.gift : "Звёзды на балансе";
     $("#resText").innerHTML = [gift ? `${STAR} ${fmt(gift.price)}` : "", sub].filter(Boolean).join(" · ");
     const extra = $("#resExtra");
     extra.hidden = !(gift && stars);
@@ -674,7 +672,9 @@
     result.hidden = false; void result.offsetWidth; result.classList.add("on");
     hap.win();
     renderBalance(!!stars);
-    if (gift && !REDUCED && window.lottie) {
+    if (gift && window.nyPrize) {       // новогодняя сцена с этим подарком (winter.js)
+      window.nyPrize(resGift, gift, () => { resGift.innerHTML = pic(gift, true, true); });
+    } else if (gift && !REDUCED && window.lottie) {
       fetch(gift.anim).then((r) => (r.ok ? r.json() : Promise.reject())).then((data) => {
         if (!prize || prize.gift !== gift || result.hidden) return;
         prizeAnim = window.lottie.loadAnimation({ container: $(".anim", resGift), renderer: "svg", loop: false, autoplay: true, animationData: data });
@@ -697,7 +697,7 @@
   $("#resShare").addEventListener("click", () => {
     const g = prize && prize.gift; if (!g) return;
     const link = `https://t.me/${BOT_USERNAME}` + (user ? `?start=ref_${user.id}` : "");
-    const text = `Выиграл ${g.gift} (${g.model}) за ${fmt(g.price)} звёзд`;
+    const text = `Выиграл ${g.gift} за ${fmt(g.price)} звёзд`;
     hap.soft();
     if (inTg && tg.shareToStory) {
       try { tg.shareToStory(Number(g.id.slice(1)) < 75 ? `${SITE}/share/${g.id}.jpg` : `${SITE}/img/logo-banner.jpg`, { text: `${text}\n${link}`, widget_link: { url: link, name: "Играть" } }); return; } catch {}
@@ -739,7 +739,7 @@
     $("#feed").hidden = !state.history.length;
     $("#hist").innerHTML = state.history.slice(0, 30).map((h, i) => {
       const s = h.id && byId[h.id];
-      const inner = s ? `<span class="in" style="${bg(s)}">${pic(s)}</span>`
+      const inner = s ? `<span class="in">${pic(s)}</span>`
         : `<span class="in plain"><img src="ducks/${MODE_DUCK[h.mode] || "star"}.webp" alt=""></span>`;
       return `<button class="story ${h.win ? "w" : ""} ${fresh && i === 0 ? "new" : ""}" data-h="${i}" aria-label="Проверить раунд">
         <span class="sring">${inner}</span><span class="x">${xf(h.mult)}</span></button>`;
@@ -756,7 +756,7 @@
     if (h && h.online) return openFairOnline(h);
     if (h && !h.serverSeed) {                     // онлайн-раунд, сыгранный до обновления проверки
       verifyBox.classList.remove("bad");
-      verifyBox.innerHTML = `<b>Онлайн-раунд</b><span>${esc(h.text)}</span><span>Этот раунд сыгран до того, как проверка онлайн-раундов появилась в истории.</span>`;
+      verifyBox.innerHTML = `<b>Онлайн-раунд</b><span>${esc(h.text)}</span><span>Для этого раунда проверка недоступна</span>`;
       return openSheet(fairSheet);
     }
     if (h) {
@@ -815,7 +815,7 @@
     if (!v || App.busy) { clientSeed.value = state.fair.clientSeed; return; }
     // сид хранится на сервере: от него и секрета сервера считается каждый следующий раунд
     if (App.walletReady) App.api("POST", "/api/w/seed", { clientSeed: v }).then((st) => { applyServer(st); toast("Сид сохранён"); }, () => { clientSeed.value = state.fair.clientSeed; toast("Не получилось сохранить сид"); });
-    else { clientSeed.value = state.fair.clientSeed; toast("Подключаемся к серверу, попробуйте через секунду"); }
+    else { clientSeed.value = state.fair.clientSeed; toast("Нет соединения, попробуйте ещё раз"); }
   });
 
   // ---------- пополнение звёздами Telegram ----------
@@ -829,13 +829,13 @@
   };
   function buyStars(n) {
     if (!INVOICES[n]) return;
-    if (App.live && App.live.deposits === false) return toast("Пополнение временно отключено");
-    if (!inTg || !tg.openInvoice) return toast("Пополнение работает внутри Telegram");
+    if (App.live && App.live.deposits === false) return toast("Пополнение временно недоступно");
+    if (!inTg || !tg.openInvoice) return toast("Пополнение доступно в Telegram");
     hap.soft();
     tg.openInvoice(INVOICES[n], (status) => {
       if (status === "paid") {
         // звёзды начисляет сервер (бот получил оплату и поставил выдачу): забираем её, пока не придёт
-        closeSheet(); toast("Оплата прошла, зачисляем звёзды…");
+        closeSheet(); toast("Оплата прошла, звёзды скоро придут");
         [700, 2000, 5000, 12000].forEach((ms) => setTimeout(() => App.claimGrants && App.claimGrants(), ms));
       } else if (status === "failed") toast("Оплата не прошла");
     });
@@ -849,7 +849,7 @@
   // ---------- окно пополнения: звёзды, CryptoBot, xRocket, NFT-подарок ----------
   const cryptoCfg = () => (App.live && App.live.crypto) || null;
   const WAY_TEXT = { stars: "Оплата звёздами Telegram, зачисление сразу", cryptobot: "Оплата криптой в @CryptoBot: USDT, TON, BTC и другие",
-    xrocket: "Оплата криптой в @xRocket", keeper: "Перевод TON из кошелька Keeper (бывший Tonkeeper)", nft: "Передайте NFT-подарок, он появится у вас по оценке игры" };
+    xrocket: "Оплата криптой в @xRocket", keeper: "Перевод TON из кошелька Keeper (бывший Tonkeeper)", nft: "Пополнение NFT-подарком" };
   let depWay = "stars", cryptoStars = 0, cryptoInv = null, cryptoTimer = null;
   const usdOf = (n) => { const r = (cryptoCfg() && cryptoCfg().star_usd) || 0.015; return (Math.ceil(n * r * 100 - 1e-9) / 100).toFixed(2); };
   function setWay(w) {
@@ -870,7 +870,7 @@
     const btn = $("#cryptoPay"), name = { xrocket: "xRocket", keeper: "Keeper" }[depWay] || "CryptoBot";
     btn.disabled = !(cryptoStars >= c.min);
     btn.textContent = cryptoStars >= c.min ? `Оплатить $${usdOf(cryptoStars)} в ${name}` : cryptoStars ? `Минимум ${fmt(c.min)} звёзд` : "Выберите сумму";
-    $("#cryptoNote").textContent = `Курс: 100 звёзд = $${usdOf(100)}. ${depWay === "xrocket" ? "Цена в USDT" : depWay === "keeper" ? "Сумму в TON считаем по курсу на момент счёта" : "Можно платить USDT, TON, BTC и другими монетами"}. Звёзды придут сами после оплаты, обычно ${depWay === "keeper" ? "за 1–2 минуты" : "за полминуты"}.`;
+    $("#cryptoNote").textContent = `Курс: 100 звёзд = $${usdOf(100)}. ${depWay === "xrocket" ? "Цена в USDT" : depWay === "keeper" ? "Сумма в TON — по текущему курсу" : "USDT, TON, BTC и другие"}. Зачисление ${depWay === "keeper" ? "за 1–2 минуты" : "за полминуты"}.`;
     if (!cryptoInv || cryptoInv.provider !== depWay) { $("#cryptoWait").hidden = true; $("#tonDetails").hidden = true; }
     else { $("#cryptoWait").hidden = false; $("#tonDetails").hidden = depWay !== "keeper"; }
   }
@@ -882,8 +882,8 @@
     $('#depWays [data-way="keeper"]').hidden = !prov.includes("keeper");
     $("#depWays").hidden = [...all("#depWays .dep-way")].filter((b) => !b.hidden).length < 2;
     all(".nft-acc").forEach((n) => (n.textContent = nftAcc()));
-    $("#depNote").textContent = "1 звезда в игре = 1 звезда Telegram. Звёзды тратятся только в играх и обратно не выводятся. " +
-      (c && c.withdraw ? "Подарки из наличия можно вывести в Telegram." : "Выигранные подарки остаются у вас, вывод подарков в Telegram откроется позже.");
+    $("#depNote").textContent = "1 звезда в игре = 1 звезда Telegram. Вывести звёзды нельзя. " +
+      (c && c.withdraw ? "Подарки можно вывести в Telegram." : "Вывод подарков скоро откроется.");
     if ($(`#depWays [data-way="${depWay}"]`).hidden) depWay = "stars";
     setWay(depWay);
   }
@@ -926,14 +926,14 @@
   }
   $("#cryptoPay").addEventListener("click", async () => {
     const c = cryptoCfg(); if (!c || cryptoStars < c.min || !App.api) return;
-    if (App.live && App.live.deposits === false) return toast("Пополнение временно отключено");
+    if (App.live && App.live.deposits === false) return toast("Пополнение временно недоступно");
     const btn = $("#cryptoPay"); btn.disabled = true; btn.textContent = "Создаём счёт…";
     try {
       const inv = await App.api("POST", "/api/pay/crypto", { provider: depWay, stars: cryptoStars });
       hap.soft(); waitCrypto(inv);
       if (inv.url) (inv.provider === "keeper" ? openOut : openTgLink)(inv.url);
     } catch (e) {
-      toast(e && e.status === 429 ? "Слишком много счетов, подождите минуту" : e && e.message === "provider off" ? "Этот способ сейчас выключен" : "Не получилось создать счёт, попробуйте ещё раз");
+      toast(e && e.status === 429 ? "Слишком часто, подождите минуту" : e && e.message === "provider off" ? "Этот способ временно недоступен" : "Не получилось создать счёт, попробуйте ещё раз");
     }
     paintCrypto();
   });
@@ -957,7 +957,7 @@
   function wagerNote() {
     const w = state.wager, left = w ? Math.max(0, Math.ceil(w.need - w.done)) : 0;
     $("#wdWager").hidden = !left;
-    if (left) $("#wdWager").innerHTML = `Чтобы вывести подарки, отыграйте ещё ${STAR} <b>${fmt(left)}</b>. Отыграно ${fmt(w.done)} из ${fmt(w.need)}.<i style="width:${Math.min(100, (w.done / w.need) * 100)}%"></i>`;
+    if (left) $("#wdWager").innerHTML = `До вывода осталось отыграть ${STAR} <b>${fmt(left)}</b> из ${fmt(w.need)}<i style="width:${Math.min(100, (w.done / w.need) * 100)}%"></i>`;
   }
   async function openWithdraw(focus) {
     wdFocus = focus == null ? null : focus;
@@ -971,7 +971,7 @@
       return;
     }
     $("#wdBtn").hidden = true;
-    if (sheetEl !== $("#withdrawSheet")) { $("#wdBox").innerHTML = `<p class="wd-empty">Смотрим, что можно вывести…</p>`; openSheet($("#withdrawSheet")); }
+    if (sheetEl !== $("#withdrawSheet")) { $("#wdBox").innerHTML = `<p class="wd-empty">Загрузка…</p>`; openSheet($("#withdrawSheet")); }
     try { paintWithdraw(await App.api("GET", "/api/nft/mine")); }
     catch { $("#wdBox").innerHTML = `<p class="wd-empty">Нет связи с сервером, попробуйте ещё раз</p>`; }
   }
@@ -982,15 +982,15 @@
     let html = "";
     if (focus && !can.has(focus.uid)) {
       const s = byId[focus.id];
-      html += `<div class="wd-miss">${tile(s, "sm")}<p><b>${esc(s.gift)} сейчас нет в наличии</b>Вывести можно подарки, которые лежат на аккаунте ${esc(acc)}: те, что вы пополнили NFT-подарком, и выигранные из наличия. Этот подарок можно продать за звёзды или поставить в игре.</p></div>`;
+      html += `<div class="wd-miss">${tile(s, "sm")}<p><b>${esc(s.gift)} нет в наличии</b>Можно продать за звёзды или поставить в игре.</p></div>`;
     }
-    html += `<ol class="wd-steps"><li><span>Напишите <b>${esc(acc)}</b> любое сообщение: Telegram передаёт подарки только в чат, где недавно была переписка</span></li><li><span>Нажмите «Вывести»: подарок придёт вам в Telegram от ${esc(acc)}</span></li></ol>
+    html += `<ol class="wd-steps"><li><span>Напишите <b>${esc(acc)}</b> любое сообщение. Без переписки Telegram не даст передать подарок</span></li><li><span>Нажмите «Вывести». Подарок придёт в Telegram</span></li></ol>
       <button class="cta inline ghost" data-wd-chat>Написать ${esc(acc)}</button>`;
     const list = focus && can.has(focus.uid) ? [focus, ...ready.filter((it) => it.uid !== focus.uid)] : ready;
     html += list.length
       ? `<div class="wd-list">${list.map((it) => { const x = can.get(it.uid), s = byId[it.id];
-          return `<div class="wd-item">${tile(s, "sm")}<button class="mini-btn" data-wd="${it.uid}" data-fee="${x.fee || 0}" ${x.at ? "disabled" : ""}>${x.at ? "с " + new Date(x.at * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "Вывести"}</button><span class="wd-fee">${x.fee ? `комиссия ${STAR} ${fmt(x.fee)}` : "без комиссии"}</span></div>`; }).join("")}</div>`
-      : `<p class="wd-empty">Сейчас вывести нечего. Вывести можно подарки из наличия: те, что вы пополнили NFT-подарком, и выигранные из наличия.</p>`;
+          return `<div class="wd-item">${tile(s, "sm")}<button class="mini-btn" data-wd="${it.uid}" data-fee="${x.fee || 0}" ${x.at ? "disabled" : ""}>${x.at ? "с " + new Date(x.at * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) : "Вывести"}</button><span class="wd-fee">${x.fee ? `комиссия ${it.own ? "" : "до "}${STAR} ${fmt(x.fee)}` : "без комиссии"}</span></div>`; }).join("")}</div>`
+      : `<p class="wd-empty">Нет подарков для вывода</p>`;
     $("#wdBox").innerHTML = html;
   }
   $("#wdBox").addEventListener("click", async (e) => {
@@ -999,24 +999,24 @@
     if (!b || b.disabled) return;
     const uid = Number(b.dataset.wd), fee = Number(b.dataset.fee) || 0, it = state.inv.find((x) => x.uid === uid), s = it && byId[it.id];
     if (!s) return;
-    if (!(await ask(`Вывести ${s.gift} в Telegram?${fee ? ` Комиссия Telegram ${fee} звёзд спишется с баланса.` : ""}`))) return;
+    if (!(await ask(`Вывести ${s.gift} в Telegram?${it.own ? "" : " Модель будет случайной."}${fee ? ` Комиссия ${it.own ? "" : "до "}${fee} звёзд.` : ""}`))) return;
     b.disabled = true; b.textContent = "Отправляем…";
     try {
-      const r = await App.api("POST", "/api/nft/withdraw", { uid });
+      const r = await App.api("POST", "/api/nft/withdraw", { uid, fee });
       if (r.state) applyServer(r.state);
       hap.win();
-      toast(r.checking ? "Telegram отвечает медленно: проверим передачу в течение минуты" : `${r.title || s.gift} отправлен вам в Telegram`);
+      toast(r.checking ? "Проверяем отправку, это займёт до минуты" : r.model ? `${r.title || s.gift} отправлен. Модель: ${r.model}` : `${r.title || s.gift} отправлен`);
       wdFocus = null;
       openWithdraw();
     } catch (er) {
       b.disabled = false; b.textContent = "Вывести";
       const t = (er && er.message) || "";
-      toast(t === "write first" ? `Сначала напишите ${nftAcc()} любое сообщение, потом нажмите «Вывести»`
-        : t === "wager" ? "Сначала отыграйте бонус: условия вверху"
-        : t === "not in stock" || t === "gift not yours" ? "Этого подарка уже нет в наличии"
-        : t.startsWith("later:") ? "Telegram разрешит передать этот подарок позже"
+      toast(t === "write first" ? `Сначала напишите ${nftAcc()}`
+        : t === "wager" ? "Сначала отыграйте бонус"
+        : t === "not in stock" || t === "gift not yours" ? "Подарка уже нет в наличии"
+        : t.startsWith("later:") ? "Подарок пока нельзя передать, попробуйте позже"
         : t === "not enough stars" ? "Не хватает звёзд на комиссию"
-        : t === "withdraw off" || t === "fee right" || t === "no stars" ? "Вывод сейчас недоступен, попробуйте позже: админ уже знает"
+        : t === "withdraw off" || t === "fee right" || t === "no stars" ? "Вывод временно недоступен"
         : t.startsWith("telegram:") ? "Telegram не дал передать подарок: " + t.slice(9).trim()
         : er && er.status === 429 ? "Слишком часто, подождите минуту" : "Не получилось вывести, попробуйте ещё раз");
       if (t === "not in stock" || t === "gift not yours") openWithdraw();
@@ -1029,15 +1029,12 @@
   let cardAnim = null;
   function openGift(s, uid) {
     const art = $("#gcArt");
-    $("#gcHero").style.cssText = bg(s);
-    $("#gcTitle").textContent = s.gift; $("#gcModel").textContent = s.model;
-    art.innerHTML = `<i class="pat"></i><span class="anim"></span>${pic(s, true, true)}`;
+    $("#gcTitle").textContent = s.gift;
+    art.innerHTML = `<span class="anim"></span>${pic(s, true, true)}`;
     $("#gcName").textContent = s.gift;
-    $("#gcNum").textContent = s.model;
-    const row = (k, v, r) => `<div class="row"><span>${k}</span><span class="grow gc-v">${v}</span>${r == null ? "" : `<i class="gc-pill">${String(r).replace(".", ",")}%</i>`}</div>`;
-    $("#gcTable").innerHTML = row("Модель", s.model, s.rare) + row("Фон", s.backdrop, s.brare) + row("Символ", s.symbol, s.srare) +
-      `<div class="row"><span>Стоимость</span><span class="grow"></span><b class="gc-price">${STAR} ${fmt(s.price)}</b></div>` +
-      `<p class="gc-src-note">Оценка по минимальной цене коллекции на Fragment и редкости модели и фона</p>`;
+    const it = uid == null ? null : state.inv.find((x) => x.uid === uid);
+    $("#gcTable").innerHTML = `<div class="row"><span>Цена</span><b class="gc-price">${STAR} ${fmt(s.price)}</b></div>` +
+      `<div class="row"><span>Модель</span><b class="gc-price">${it && it.own ? "Ваша, с пополнения" : "Случайная"}</b></div>`;
     const sell = $("#gcSell"), out = $("#gcWithdraw");
     sell.hidden = out.hidden = uid == null || locked(uid);
     if (App.giftActions) App.giftActions(s, uid);
@@ -1137,16 +1134,16 @@
   // правила режима: показываем сверху, пока игрок не сыграл в этом режиме хотя бы раз
   function ruleText(name) {
     const pc = (x) => Math.max(0, Math.round(x * 100)) + "%";
-    if (name === "classic") return "Поставьте звёзды или подарки и выберите подарок дороже ставки. Шанс виден на круге: остановится бегунок в зелёной зоне, и подарок ваш. Нет, и ставка сгорает. Иногда в зоне появляется утка с подарками: попадёте в неё — страйк, каждый удачный оборот удваивает подарок.";
-    if (name === "streak") return "Одна ставка, круг крутится сам до первого промаха. Каждая победа удваивает приз, максимум 10 побед (×1024). Промах с первого раза сжигает ставку.";
+    if (name === "classic") return "Выберите подарок дороже ставки. Зелёная зона — выигрыш, мимо — ставка сгорает. Утка удваивает приз.";
+    if (name === "streak") return "Каждая победа удваивает приз, до ×1024. Круг крутится до первого промаха.";
     if (name === "contract") {
       const mo = modes.contract && modes.contract.multOf; let lo = 0, hi = 1;
       if (mo) for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (mo(mid) < 1) lo = mid; else hi = mid; }
-      return `Отдайте от 3 до 10 подарков и получите один случайный: от ×0,3 до ×3 от их суммы.${mo ? ` Больше, чем отдали, выходит примерно в ${pc(1 - hi)} контрактов.` : ""}`;
+      return `Обменяйте 3–10 подарков на один. Приз от ×0,3 до ×3 от их цены.${mo ? ` Шанс выйти в плюс ${pc(1 - hi)}.` : ""}`;
     }
-    if (name === "arena") return `Игроки ставят в общий банк. Чем больше ставка, тем больше ваша территория. На чьей территории остановится мяч, тот забирает банк за вычетом ${pc(1 - rtp("arena"))}.`;
-    if (name === "crash") return `Ракета взлетает, множитель растёт. Нажмите «Забрать» до взрыва. Примерно ${pc(Math.max(0, 1 - rtp("crash") / 1.01))} раундов взрываются сразу, на ×1,00.`;
-    if (name === "egg") return "Раз в день одно яйцо бесплатно: разбейте его и заберите звёзды или подарок. Платные яйца дают шанс на дорогие подарки.";
+    if (name === "arena") return `Чем больше ставка, тем больше ваша территория. Где остановится мяч, тот игрок забирает банк. Комиссия ${pc(1 - rtp("arena"))}.`;
+    if (name === "crash") return `Заберите выигрыш до взрыва. ${pc(Math.max(0, 1 - rtp("crash") / 1.01))} раундов взрываются сразу на ×1,00.`;
+    if (name === "egg") return "Одно яйцо в день бесплатно. В платных можно выбить дорогой подарок.";
     return "";
   }
   function openWelcome() {
@@ -1189,14 +1186,14 @@
   // Награды начисляются в браузере. В рабочем сервисе выполнение проверяет сервер.
   const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // день по Москве, как на сервере
   const TASKS = [
-    { id: "daily", duck: "calendar", title: "Зайти сегодня", reward: 25, goal: 1, get: () => 1, daily: true },
-    { id: "first", duck: "like", title: "Сыграть первый раз", reward: 50, goal: 1, get: () => state.stats.spins },
+    { id: "daily", duck: "calendar", title: "Ежедневный вход", reward: 25, goal: 1, get: () => 1, daily: true },
+    { id: "first", duck: "like", title: "Сыграть 1 раз", reward: 50, goal: 1, get: () => state.stats.spins },
     { id: "spins10", duck: "game", title: "Сыграть 10 раз", reward: 150, goal: 10, get: () => state.stats.spins },
     { id: "wins3", duck: "cool", title: "Выиграть 3 раза", reward: 200, goal: 3, get: () => state.stats.wins },
     { id: "low", duck: "mind", title: "Выиграть апгрейд с шансом ниже 25%", reward: 300, goal: 1, get: () => state.stats.lowWins },
     { id: "streak3", duck: "fire", title: "Страйк ×3 в апгрейде", reward: 300, goal: 3, get: () => state.stats.bestStreak },
     { id: "crash3", duck: "rocket", title: "Забрать краш на ×3", reward: 250, goal: 1, get: () => (state.stats.bestCrash >= 3 ? 1 : 0) },
-    { id: "contract", duck: "wizard", title: "Подписать контракт", reward: 150, goal: 1, get: () => state.stats.contracts },
+    { id: "contract", duck: "wizard", title: "Сыграть в контракт", reward: 150, goal: 1, get: () => state.stats.contracts },
     { id: "arena", duck: "ball", title: "Победить на арене", reward: 250, goal: 1, get: () => state.stats.arenaWins },
     { id: "eggs3", duck: "hatch", title: "Разбить 3 яйца", reward: 150, goal: 3, get: () => state.stats.eggs || 0 },
     { id: "inv3", duck: "gift", title: "Собрать 3 подарка", reward: 150, goal: 3, get: () => state.inv.length },
@@ -1255,22 +1252,22 @@
     money("/api/w/task", { id: t.id }).then((r) => {
       applyServer(r.state); hap.coin(); hap.result(true); renderBalance(true);
       toast(`+${fmt(r.reward)} звёзд`);
-    }, (e) => { b.disabled = false; toast(e.status === 412 ? "Задание ещё не выполнено" : e.status === 409 ? "Награда уже получена" : moneyErr(e)); });
+    }, (e) => { b.disabled = false; toast(e.status === 412 ? "Задание не выполнено" : e.status === 409 ? "Награда уже получена" : moneyErr(e)); });
   });
 
   // ---------- друзья ----------
   // Ссылка ведёт в чат с ботом. Бот видит, кто кого пригласил, и присылает пригласившему кнопку с бонусом.
   function initFriends() {
     const link = BOT_USERNAME && user ? `https://t.me/${BOT_USERNAME}?start=ref_${user.id}` : "";
-    $("#refTerms").textContent = `${(App.live && App.live.ref_bonus) ?? REF_BONUS} звёзд за каждого друга, который придёт по вашей ссылке и сыграет первую игру или пополнит баланс`;
-    $("#refLink").textContent = link || "Ссылка появится после входа через Telegram";
+    $("#refTerms").textContent = `${(App.live && App.live.ref_bonus) ?? REF_BONUS} звёзд за друга после первой игры или пополнения`;
+    $("#refLink").textContent = link || "Ссылка доступна в Telegram";
     $("#refCopy").disabled = $("#refShare").disabled = !link;
     $("#refCopy").addEventListener("click", () => {
       navigator.clipboard && navigator.clipboard.writeText(link).then(() => toast("Ссылка скопирована"), () => toast("Не получилось скопировать"));
     });
     $("#refShare").addEventListener("click", () => {
       if (App.shareRef && App.shareRef()) return;   // анимированный баннер через бота
-      const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("DuckChance: игры на подарки за звёзды. Заходи")}`;
+      const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("DuckChance — игры на NFT-подарки Telegram")}`;
       if (inTg) try { return tg.openTelegramLink(url); } catch {}
       window.open(url, "_blank");
     });
@@ -1286,7 +1283,7 @@
   // и коды можно было подделать. Промокоды проверяет сервер, бонус за друга начисляет бот выдачей.
   const makeCode = () => "";
   function redeemCode(raw, quiet) {
-    if (!quiet) { toast("Этот код устарел. Промокоды вводятся на странице заданий"); hap.lose(); }
+    if (!quiet) { toast("Код больше не действует"); hap.lose(); }
     return false;
   }
   // бот открывает приложение со ссылкой вида ?code=... или ?ref=...
@@ -1315,7 +1312,7 @@
       if (r.kind === "pay") (state.deposits = state.deposits || []).push({ n: r.amount, t: Date.now() });
       if (r.kind === "add" && /^За приглашённого друга/.test(r.note || "")) { state.refs = (state.refs || 0) + 1; state.refEarned = (state.refEarned || 0) + r.amount; renderFriends(); }
       save(); hap.coin(); renderBalance(true);
-      const text = r.kind === "gift" && byId[r.gift] ? `${byId[r.gift].gift} (${byId[r.gift].model})` : r.kind === "set" ? `баланс ${fmt(r.amount)} звёзд` : `${r.amount >= 0 ? "+" : ""}${fmt(r.amount)} звёзд`;
+      const text = r.kind === "gift" && byId[r.gift] ? `${byId[r.gift].gift}` : r.kind === "set" ? `баланс ${fmt(r.amount)} звёзд` : `${r.amount >= 0 ? "+" : ""}${fmt(r.amount)} звёзд`;
       return toast(`${from}: ${text}${r.wager > 0 ? `, отыгрыш ×${r.wager}` : ""}`);
     }
     let value = 0, text = "";
@@ -1330,7 +1327,7 @@
     if (r.kind === "add" && /^За приглашённого друга/.test(r.note || "")) { state.refs = (state.refs || 0) + 1; state.refEarned = (state.refEarned || 0) + r.amount; r = { ...r, kind: "add" }; renderFriends(); }
     if (r.kind === "stars" || r.kind === "add") { state.balance = Math.max(0, state.balance + r.amount); value = Math.abs(r.amount); text = `${r.amount >= 0 ? "+" : ""}${fmt(r.amount)} звёзд`; }
     else if (r.kind === "set") { value = Math.max(0, r.amount - state.balance); state.balance = Math.max(0, r.amount); text = `Баланс: ${fmt(r.amount)} звёзд`; }
-    else if ((r.kind === "gift") && byId[r.gift]) { grant(byId[r.gift]); value = byId[r.gift].price; text = `${byId[r.gift].gift} (${byId[r.gift].model})`; }
+    else if ((r.kind === "gift") && byId[r.gift]) { grant(byId[r.gift]); value = byId[r.gift].price; text = `${byId[r.gift].gift}`; }
     else return;
     if (r.wager > 0 && value > 0) {
       state.wager = state.wager || { need: 0, done: 0 };
@@ -1370,72 +1367,21 @@
     $("#profCount").innerHTML = gifts.length ? `${gifts.length} · ${STAR} ${fmtS(total)}` : "";
     $("#profGrid").innerHTML = gifts.length
       ? gifts.map((it) => invTile(it)).join("")
-      : `<div class="empty">Здесь будут выигранные подарки</div>`;
+      : `<div class="empty">Подарков пока нет</div>`;
   }
 
-  // ---------- баннер профиля: свой цвет и узор ----------
-  const BANNER_COLORS = [], BANNER_SYMS = [];
-  (function () {
-    const seenC = new Set(), seenS = new Set();
-    if (!Cat) return;
-    for (const b of Cat.bds) if (!seenC.has(b[0]) && BANNER_COLORS.length < 28) { seenC.add(b[0]); BANNER_COLORS.push({ name: b[0], c1: b[1], c2: b[2], cp: b[3] }); }
-    for (let ci = 0; ci < Cat.cols.length && BANNER_SYMS.length < 31; ci++) {
-      const g = Cat.get(`c${ci}.0.0`);
-      if (g && !seenS.has(g.sym)) { seenS.add(g.sym); BANNER_SYMS.push({ name: g.symbol, sym: g.sym }); }
-    }
-  })();
+  // ---------- подарок рядом с именем: самый дорогой из своих. Цвета нейтральные, фонов и узоров у подарков нет ----------
+  const LOOK = { c1: "#2a2a2e", c2: "#121214", cp: "#3a3a40", sym: null };
   const owned = (id) => state.inv.some((x) => x.id === id);
   function bannerLook() {
-    if (state.banner) return state.banner;
     const top = [...state.inv].sort((a, b) => byId[b.id].price - byId[a.id].price)[0];
-    const g = top && byId[top.id];
-    return g ? { c1: g.c1, c2: g.c2, cp: g.cp, sym: g.sym, gift: g.id } : { c1: "#5ea8ff", c2: "#2f6fe0", cp: "#1f55b8", sym: null };
+    return { ...LOOK, gift: top && byId[top.id] ? top.id : null };
   }
-  // узор как в Telegram: символы кольцами вокруг аватарки, к краям бледнее
-  const RINGS = [[62, 7, 0.6, 22], [96, 11, 0.4, 20], [132, 15, 0.24, 18], [170, 19, 0.13, 16], [210, 23, 0.06, 15]];
-  const ringsHtml = RINGS.map(([r, n, o, sz], k) => Array.from({ length: n }, (_, i) => {
-    const a = (i + (k % 2) * 0.5) / n * Math.PI * 2;
-    return `<i style="left:calc(50% + ${(Math.cos(a) * r * 1.35).toFixed(1)}px);top:${(70 + Math.sin(a) * r * 0.8).toFixed(1)}px;opacity:${o};width:${sz}px"></i>`;
-  }).join("")).join("");
   function paintBanner() {
-    const b = bannerLook(), el = $("#pfBanner"), rings = $("#pfRings");
-    el.style.cssText = `--c1:${b.c1};--c2:${b.c2};--cp:${b.cp}` + (b.sym ? `;--sym:url('${b.sym}')` : "");
-    el.classList.toggle("has", !!b.sym);
+    const b = bannerLook(), g = b.gift && owned(b.gift) ? byId[b.gift] : null, ic = $("#pfGift");
     if (App.onLook) App.onLook(b);
-    if (b.sym && !rings.firstChild) rings.innerHTML = ringsHtml;
-    const g = b.gift && owned(b.gift) ? byId[b.gift] : null, ic = $("#pfGift");
     ic.hidden = !g;
     if (g) { ic.src = g.img; ic.alt = g.gift; }
-    $(".ava", el).classList.toggle("aring", !!(App.styleOf && App.styleOf(b)));
-  }
-  function renderBannerSheet() {
-    const b = bannerLook();
-    const ids = [...new Set([...state.inv].sort((x, y) => byId[y.id].price - byId[x.id].price).map((x) => x.id))];
-    $("#bnGifts").innerHTML = ids.length
-      ? ids.map((id) => `<button class="bn-gift ${b.gift === id ? "on" : ""}" data-g="${id}" aria-label="${byId[id].gift}">${chip(byId[id])}</button>`).join("")
-      : `<div class="empty sm">Выиграйте подарок, и его можно будет поставить на обложку</div>`;
-    $("#bnColors").innerHTML = BANNER_COLORS.map((c, i) => `<button class="bn-color ${!b.gift && c.c1 === b.c1 && c.c2 === b.c2 ? "on" : ""}" data-c="${i}" title="${c.name}" aria-label="${c.name}" style="background:radial-gradient(circle at 50% 35%, ${c.c1}, ${c.c2})"></button>`).join("");
-    $("#bnSyms").innerHTML = `<button class="bn-sym none ${!b.sym ? "on" : ""}" data-s="-1" aria-label="Без узора">Нет</button>` +
-      BANNER_SYMS.map((x, i) => `<button class="bn-sym ${!b.gift && x.sym === b.sym ? "on" : ""}" data-s="${i}" title="${x.name}" aria-label="${x.name}"><i style="--sym:url('${x.sym}')"></i></button>`).join("");
-  }
-  function initBanner() {
-    $("#bannerEdit").addEventListener("click", () => { renderBannerSheet(); openSheet($("#bannerSheet")); });
-    $("#bnGifts").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-g]"); if (!b) return;
-      const g = byId[b.dataset.g];
-      state.banner = { c1: g.c1, c2: g.c2, cp: g.cp, sym: g.sym, gift: g.id }; save(); hap.soft(); paintBanner(); renderBannerSheet();
-    });
-    $("#bnColors").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-c]"); if (!b) return;
-      const c = BANNER_COLORS[Number(b.dataset.c)];
-      state.banner = { ...bannerLook(), c1: c.c1, c2: c.c2, cp: c.cp, gift: null }; save(); hap.soft(); paintBanner(); renderBannerSheet();
-    });
-    $("#bnSyms").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-s]"); if (!b) return;
-      const i = Number(b.dataset.s);
-      state.banner = { ...bannerLook(), sym: i < 0 ? null : BANNER_SYMS[i].sym, gift: null }; save(); hap.soft(); paintBanner(); renderBannerSheet();
-    });
-    $("#bnReset").addEventListener("click", () => { state.banner = null; save(); hap.soft(); paintBanner(); renderBannerSheet(); });
   }
 
   // ---------- промокод ----------
@@ -1446,7 +1392,7 @@
       const v = $("#promoInput").value.trim();
       const done = () => { $("#promoInput").value = ""; $("#promoInput").blur(); };
       if (!v) return toast("Введите промокод");
-      if (!App.redeemPromo) return toast("Промокоды работают внутри Telegram");
+      if (!App.redeemPromo) return toast("Промокоды доступны в Telegram");
       App.redeemPromo(v).then(done, (msg) => { toast(msg); hap.lose(); });
     });
   }
@@ -1467,7 +1413,7 @@
       const dep = (state.deposits || []).reduce((a, d) => a + d.n, 0);
       $("#admInfo").innerHTML = `Баланс ${STAR} ${fmt(state.balance)} · подарков ${state.inv.length} · игр ${state.stats.spins} · пополнено ${STAR} ${fmt(dep)}`;
     };
-    row.addEventListener("click", () => { if (App.openAdmin) return App.openAdmin(); info(); $("#admGift").innerHTML = (Cat ? Cat.search({ dir: -1, limit: 150 }).items : []).map((g) => `<option value="${g.id}">${g.gift} · ${g.model} · ${fmtS(g.price)}</option>`).join(""); openSheet($("#adminSheet")); });
+    row.addEventListener("click", () => { if (App.openAdmin) return App.openAdmin(); info(); $("#admGift").innerHTML = (Cat ? Cat.search({ dir: -1, limit: 150 }).items : []).map((g) => `<option value="${g.id}">${g.gift} · ${fmtS(g.price)}</option>`).join(""); openSheet($("#adminSheet")); });
     $("#admGive").addEventListener("click", () => {
       const n = num("#admStars"); if (!n) return toast("Введите сумму");
       state.balance = Math.max(0, state.balance + n); save(); hap.coin(); renderBalance(true); renderStake(); info();
@@ -1476,14 +1422,14 @@
     $("#admGrant").addEventListener("click", () => {
       const g = byId[$("#admGift").value]; if (!g) return;
       grant(g); hap.coin(); renderStake(); renderProfile(); renderTasks(); info();
-      toast(`Выдан ${g.gift} (${g.model})`);
+      toast(`Выдан ${g.gift}`);
     });
     $("#admCode").addEventListener("click", () => {
       toast("Промокоды создаются в админке: Профиль → Админка → Промокоды");
     });
     $("#admReset").addEventListener("click", () => {
       if (!confirm("Сбросить баланс, подарки и историю на этом устройстве?")) return;
-      const keep = { fair: state.fair, sound: state.sound, haptics: state.haptics, banner: state.banner, codes: state.codes };
+      const keep = { fair: state.fair, sound: state.sound, haptics: state.haptics, codes: state.codes };
       state = Object.assign(freshState(), keep);
       state.stats = { spins: 0, wins: 0, best: 0, wagered: 0, lowWins: 0, bestStreak: 0, bestCrash: 0, arenaWins: 0, contracts: 0 };
       state.claimed = {}; stake.uids.clear(); stake.stars = 0;
@@ -1501,7 +1447,7 @@
 
   // ---------- запуск ----------
   function start() {
-    initDucks(); initProfile(); initFriends(); initBanner(); initPromo(); initAdmin(); readLaunch();
+    initDucks(); initProfile(); initFriends(); initPromo(); initAdmin(); readLaunch();
     markEgg();
     // первый запуск: коротко объясняем, что это, и ведём к бесплатному яйцу
     $("#howBtn").addEventListener("click", () => openWelcome());
@@ -1536,7 +1482,7 @@
     }, Cat, byId, state: () => state, save, user, inTg,
     $, all, esc, safeUrl, STAR, fmt, fmtS, pct, xf, REDUCED, wait, tween,
     hap, snd, duckData, makeCode, redeemCode, setDuck, playDuck, syncDucks, initDucks, NY,
-    bg, pic, tile, chip, starChip, bestGift, payout, grant, sellUids,
+    pic, tile, chip, starChip, bestGift, payout, grant, sellUids,
     Fair, sha256, hex, enc, nextRound, Dial, confetti, PARTY, toast,
     openSheet, closeSheet, get sheet() { return sheetEl; },
     bindSheet: (el) => el.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeSheet())),

@@ -163,7 +163,9 @@ def fair_row(uid):
 
 def state(uid):
     w = need(uid)
-    inv = [{"uid": r["uid"], "id": r["gift"], **({"stake": json.loads(r["stake"])} if r["stake"] else {})}
+    # own: NFT, который игрок пополнил сам, при выводе он получит именно его
+    own = {r["inv"] for r in G["db"].execute("SELECT inv FROM nft_stock WHERE sender=? AND deposit='credited' AND state='stock' AND inv IS NOT NULL", (uid,)).fetchall()}
+    inv = [{"uid": r["uid"], "id": r["gift"], **({"own": 1} if r["uid"] in own else {}), **({"stake": json.loads(r["stake"])} if r["stake"] else {})}
            for r in G["db"].execute("SELECT uid, gift, stake FROM inventory WHERE user=? ORDER BY uid", (uid,)).fetchall()]
     f = fair_row(uid)
     return {"balance": w["balance"], "inv": inv, "stats": stats_of(w), "wager": json.loads(w["wager"] or "null"),

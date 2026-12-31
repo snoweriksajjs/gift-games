@@ -16,7 +16,7 @@ DEFAULTS = {
     "free_egg": True,            # бесплатное яйцо раз в день
     "ref_bonus": 100,            # звёзд за приглашённого друга
     "maintenance": False,        # технические работы: приложение закрыто для всех, кроме админов
-    "maint_text": "Идут технические работы. Скоро вернёмся.",
+    "maint_text": "Скоро вернёмся",
     "withdraw_note": "Вывод подарков скоро",
     "market_prices": True,       # брать цены подарков с рынка (Fragment)
     "star_usd": 0.015,           # сколько долларов стоит одна звезда при пересчёте цен
@@ -117,7 +117,7 @@ def ref_activate(friend):
 
     def tell():
         try:
-            G["tg_call"]("sendMessage", chat_id=ref, text=f"{name} сыграл первую игру по вашей ссылке: +{amount} звёзд уже ждут вас в приложении.",
+            G["tg_call"]("sendMessage", chat_id=ref, text=f"Бонус за друга ({name}): +{amount} звёзд",
                          reply_markup={"inline_keyboard": [[{"text": f"Забрать {amount} звёзд", "web_app": {"url": f"{G['SITE']}?v={G['VER']}"}}]]})
         except Exception:
             pass
@@ -157,13 +157,13 @@ def settings():
 
 # ---------- рыночные цены подарков ----------
 # Открытый датасет минимальных цен коллекций на Fragment (обновляется раз в день): цены в GRAM и долларах.
-# Переводим в звёзды по курсу star_usd. Внутри коллекции сохраняем соотношение моделей из каталога (не больше ×3).
+# Переводим в звёзды по курсу star_usd. У всех моделей коллекции одна цена.
 def _slug(name):
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 def refresh_prices():
-    """Минимальные цены коллекций с Fragment, в звёздах по курсу star_usd. Цена подарка = минимум коллекции × редкость."""
+    """Минимальные цены коллекций с Fragment, в звёздах по курсу star_usd. Цена подарка = минимум коллекции."""
     import urllib.request, catalog
     s = settings()
     req = urllib.request.Request(PRICES_URL, headers={"User-Agent": "DuckChance-bot"})

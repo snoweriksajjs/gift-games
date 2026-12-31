@@ -66,23 +66,21 @@ COMMANDS = [
 
 
 def welcome():
-    return (f"{e('hi')} <b>Добро пожаловать в DuckChance</b>\n\n"
-            "Игры на подарки Telegram за звёзды: <b>апгрейд со страйком, контракт, арена, краш</b> и утиные яйца.\n\n"
-            f"{e('party')} Каждый день одно яйцо <b>бесплатно</b>\n"
-            f"{e('cool')} Шанс выигрыша виден до ставки\n"
-            f"{e('love')} Чаты с игроками, группы, каналы и обмен подарками\n\n"
-            "<i>Жмите «Играть», чтобы начать.</i>")
+    return (f"{e('hi')} <b>DuckChance</b>\n\n"
+            "Игры на NFT-подарки Telegram: апгрейд, контракт, арена, краш.\n\n"
+            f"{e('party')} Бесплатное яйцо каждый день\n"
+            f"{e('cool')} Шанс виден до ставки\n"
+            f"{e('love')} Чаты и передача подарков")
 
 
 HELP = ("<b>Как играть</b>\n\n"
-        "<b>Апгрейд.</b> Ставите подарок или звёзды и выбираете подарок дороже. Чем больше разница, тем меньше шанс.\n"
-        "<b>Страйк.</b> Иногда в круге апгрейда появляется утка с подарками. Стрелка на ней — страйк: каждый удачный оборот удваивает подарок.\n"
-        "<b>Контракт.</b> Отдаёте от 3 до 10 подарков и получаете один, дешевле или дороже их суммы.\n"
-        "<b>Арена.</b> Игроки ставят в общий банк, мяч скачет по полю. Чья территория, тот забирает всё.\n"
-        "<b>Краш.</b> Множитель растёт, пока ракета летит. Заберите выигрыш до взрыва.\n"
-        "<b>Яйцо.</b> Разбиваете тремя тапами, внутри подарок. Одно яйцо в день бесплатно.\n\n"
-        "<blockquote>Подарки можно продать за звёзды, передать другу или отправить в стейкинг. "
-        "Звёзды выводить нельзя, только подарки.</blockquote>")
+        "<b>Апгрейд.</b> Выберите подарок дороже ставки. Чем он дороже, тем ниже шанс.\n"
+        "<b>Страйк.</b> Попадите в утку на круге апгрейда. Каждый удачный оборот удваивает приз.\n"
+        "<b>Контракт.</b> Обменяйте 3–10 подарков на один случайный.\n"
+        "<b>Арена.</b> Больше ставка — больше территория. Где остановится мяч, тот игрок забирает банк за вычетом комиссии.\n"
+        "<b>Краш.</b> Заберите выигрыш до взрыва ракеты.\n"
+        "<b>Яйцо.</b> Одно в день бесплатно, от 30 до 300 звёзд.\n\n"
+        "<blockquote>Вывести можно только подарки, звёзды — нельзя.</blockquote>")
 
 lock = threading.Lock()
 
@@ -182,7 +180,7 @@ def bot_name():
 
 def share_url(uid):
     link = f"https://t.me/{bot_name()}?start=ref_{uid}"
-    return "https://t.me/share/url?" + urllib.parse.urlencode({"url": link, "text": "Залетай в DuckChance: игры на подарки Telegram за звёзды"})
+    return "https://t.me/share/url?" + urllib.parse.urlencode({"url": link, "text": "DuckChance — игры на NFT-подарки Telegram"})
 
 
 def main_menu(ref=""):
@@ -247,7 +245,7 @@ def fmt(n):
 def send_profile(chat, uid, tg_user):
     row = user_row(uid)
     if not row:
-        send(chat, f"{e('think')} Профиль появится, когда вы откроете DuckChance хотя бы раз.", reply_markup=play_button("Открыть DuckChance"))
+        send(chat, f"{e('think')} Сначала откройте DuckChance", reply_markup=play_button("Открыть DuckChance"))
         return
     try:
         call("sendChatAction", chat_id=chat, action="upload_video")
@@ -296,12 +294,11 @@ def escape(s):
 
 # ---------- реферальный баннер ----------
 def ref_caption():
-    return (f"{e('party')} <b>Залетай в DuckChance</b>\n\n"
-            "Тут выбивают NFT-подарки Telegram: Plush Pepe, Durov's Cap, Heart Locket и ещё полсотни коллекций.\n\n"
-            f"{e('fire')} Каждый день бесплатное яйцо с подарком внутри\n"
-            f"{e('cool')} Апгрейд, краш, арена: раунд длится секунды\n"
-            f"{e('ok')} Шанс выигрыша виден до ставки\n\n"
-            f"Жми кнопку и забирай первое яйцо {e('point')}")
+    return (f"{e('party')} <b>DuckChance</b>\n\n"
+            "Игры на NFT-подарки Telegram: Plush Pepe, Durov's Cap, Heart Locket и другие.\n\n"
+            f"{e('fire')} Бесплатное яйцо каждый день: от 30 до 300 звёзд\n"
+            f"{e('cool')} Апгрейд, контракт, арена, краш\n"
+            f"{e('ok')} Шанс виден до ставки")
 
 
 def send_invite(chat, uid, tg_user):
@@ -327,7 +324,7 @@ def send_invite(chat, uid, tg_user):
     except Exception as err:
         print("Реферальный баннер не вышел:", err, flush=True)
         send(chat, ref_caption(), reply_markup=kb)
-    send(chat, f"{e('money')} <b>Перешлите сообщение выше друзьям или в чаты.</b>\n\nЗа каждого, кто придёт по вашей кнопке, вы получите <b>{ref_bonus()} ⭐</b>.\n\nВаша ссылка: <code>{link}</code>",
+    send(chat, f"{e('money')} Перешлите сообщение выше друзьям. <b>{ref_bonus()} ⭐</b> за каждого после первой игры или пополнения.\n\nСсылка: <code>{link}</code>",
          reply_markup={"inline_keyboard": [[{"text": "Выбрать чат", "url": share_url(uid)}]]}, disable_web_page_preview=True)
 
 
@@ -467,7 +464,7 @@ def on_admin_callback(q, data):
 # ---------- поддержка ----------
 def ask_support(chat, uid):
     waiting_support[uid] = time.time()
-    send(chat, f"{e('think')} <b>Поддержка DuckChance</b>\n\nНапишите вопрос одним сообщением, можно с фото или скриншотом. Мы ответим прямо здесь.",
+    send(chat, f"{e('think')} <b>Поддержка DuckChance</b>\n\nОпишите вопрос одним сообщением, можно приложить скриншот.",
          reply_markup={"inline_keyboard": [[{"text": "Отмена", "callback_data": "support_cancel"}]]})
 
 
@@ -485,9 +482,9 @@ def to_support(m):
             print("Не удалось передать вопрос админу", admin, err, flush=True)
     save_state()
     if ok:
-        send(m["chat"]["id"], f"{e('ok')} Вопрос передан в поддержку. Ответ придёт сюда.")
+        send(m["chat"]["id"], f"{e('ok')} Вопрос отправлен. Ответим здесь.")
     else:
-        send(m["chat"]["id"], "Поддержка сейчас недоступна, попробуйте чуть позже.")
+        send(m["chat"]["id"], "Не удалось отправить, попробуйте позже.")
 
 
 def from_support(m):
@@ -518,7 +515,7 @@ def on_start(m):
     ref = arg[4:] if arg.startswith("ref_") and arg[4:].isdigit() else ""
     chat = arg[5:] if arg.startswith("chat_") and arg[5:].isdigit() else ""
     if chat:   # приглашение в группу или канал внутри приложения
-        send(m["chat"]["id"], f"{e('point')} Вас пригласили в чат DuckChance. Откройте, чтобы вступить.", reply_markup=play_button("Открыть чат", chat=chat))
+        send(m["chat"]["id"], f"{e('point')} Вас пригласили в чат", reply_markup=play_button("Открыть чат", chat=chat))
         return
     try:
         tg("sendPhoto", chat_id=m["chat"]["id"], photo=BANNER, caption=welcome(), parse_mode="HTML", reply_markup=main_menu(ref))
@@ -533,7 +530,7 @@ def on_start(m):
         try:
             if not adm or not adm.ref_add(uid, int(ref)) or not bonus:
                 raise RuntimeError("бонус не записан")
-            send(int(ref), f"{e('party')} {name} пришёл по вашей ссылке. <b>+{bonus} звёзд</b> придут, когда друг сыграет первую игру или пополнит баланс.",
+            send(int(ref), f"{e('party')} Новый друг: {name}. <b>+{bonus} ⭐</b> после первой игры или пополнения.",
                  reply_markup=play_button("Открыть DuckChance"))
             print("Приглашение:", ref, "<-", uid, flush=True)
         except Exception as err:  # пригласивший мог не запускать бота или заблокировать его
@@ -547,10 +544,10 @@ def on_command(m, cmd):
     elif cmd == "profile":
         threading.Thread(target=send_profile, args=(chat, uid, m["from"]), daemon=True).start()
     elif cmd == "egg":
-        send(chat, f"{e('party')} Каждый день одно яйцо <b>бесплатно</b>, внутри от 30 до 300 звёзд. Разбейте его тремя тапами.",
+        send(chat, f"{e('party')} Бесплатное яйцо раз в день: от 30 до 300 звёзд",
              reply_markup=play_button("Разбить яйцо", open="egg"))
     elif cmd == "chats":
-        send(chat, f"{e('love')} Личные сообщения, группы и каналы игроков. Там же можно подарить подарок.",
+        send(chat, f"{e('love')} Личные сообщения, группы и каналы",
              reply_markup=play_button("Открыть чаты", open="chats"))
     elif cmd == "invite":
         threading.Thread(target=send_invite, args=(chat, uid, m["from"]), daemon=True).start()
@@ -570,7 +567,7 @@ def on_command(m, cmd):
         with lock:
             state["muted"] = [x for x in state["muted"] if x != uid]
         save_state()
-        send(chat, f"{e('ok')} Напоминания включены. Раз в день, когда бесплатное яйцо готово.")
+        send(chat, f"{e('ok')} Напоминания о бесплатном яйце включены. Выключить: /stop")
 
 
 def on_callback(q):
@@ -580,7 +577,7 @@ def on_callback(q):
         if uid in ADMINS:
             on_admin_callback(q, data)
         return
-    call("answerCallbackQuery", callback_query_id=q["id"], **({"text": "Рисуем профиль…"} if data == "profile" else {"text": "Готовим приглашение…"} if data == "invite" else {}))
+    call("answerCallbackQuery", callback_query_id=q["id"], **({"text": "Загружаем профиль…"} if data == "profile" else {"text": "Готовим приглашение…"} if data == "invite" else {}))
     if data == "help":
         send(chat, HELP, reply_markup=play_button("Играть"))
     elif data == "profile":
@@ -623,7 +620,7 @@ def remind_loop():
                 sent = gone = 0
                 for uid in [u for u in list(state["subs"]) if u not in skip]:
                     try:
-                        send(uid, f"{e('party')} Бесплатное утиное яйцо уже ждёт. Внутри от 30 до 300 звёзд.\n\n<i>Выключить напоминания: /stop</i>",
+                        send(uid, f"{e('party')} Бесплатное яйцо готово: от 30 до 300 звёзд\n\n<i>Выключить напоминания: /stop</i>",
                              reply_markup=play_button("Разбить яйцо", open="egg"))
                         sent += 1
                     except urllib.error.HTTPError as err:
@@ -672,7 +669,7 @@ def main():
                     adm = sys.modules.get("admin")
                     s = adm.settings() if adm else {}
                     closed = not adm or not s.get("deposits", True) or s.get("maintenance")
-                    why = "Счёт не распознан" if not ok else "Пополнение временно отключено"
+                    why = "Счёт не распознан" if not ok else "Пополнение временно недоступно"
                     ok = ok and not closed      # без сервера звёзды некуда начислить: оплату не принимаем
                     call("answerPreCheckoutQuery", pre_checkout_query_id=q["id"], ok=ok, **({} if ok else {"error_message": why}))
                     print("Счёт", q["invoice_payload"], "от", q["from"]["id"], "подтверждён" if ok else "отклонён", flush=True)

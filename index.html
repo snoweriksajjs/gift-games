@@ -9,7 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="style.css?v=65" />
+  <link rel="stylesheet" href="style.css?v=68" />
+  <link rel="stylesheet" href="glass.css?v=12" />
+  <link rel="stylesheet" href="winter.css?v=3" />
+  <script>/* ny: новогоднее оформление, те же даты, что NY в js/core.js */ (() => { const d = new Date(), m = d.getMonth(); if (m === 11 || m === 0 && d.getDate() <= 14) document.documentElement.classList.add("ny"); })();</script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js"></script>
 </head>
@@ -17,12 +20,12 @@
   <div class="winter-snow" aria-hidden="true"></div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
-      <symbol id="profile-fair" viewBox="0 0 24 24"><path d="M12 3l8 3v6q0 6-8 10-8-4-8-10V6z M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-      <symbol id="profile-help" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3m0 3h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-      <symbol id="profile-handle" viewBox="0 0 24 24"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0v2c0 3 5 3 5-2a9 9 0 1 0-5 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-      <symbol id="profile-vibration" viewBox="0 0 24 24"><path d="M8 4h8v16H8z M4 8v8m16-8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-      <symbol id="profile-sound-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-      <symbol id="profile-sound-on" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8m3-11q7 7 0 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="profile-fair" viewBox="0 0 24 24"><path d="M7 20l10 0 M6 6l6 -1l6 1 M12 3l0 17 M9 12l-3 -6l-3 6a3 3 0 0 0 6 0 M21 12l-3 -6l-3 6a3 3 0 0 0 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="profile-help" viewBox="0 0 24 24"><path d="M12 5h3.5a5 5 0 0 1 0 10h-5.5l-4.015 4.227a2.3 2.3 0 0 1 -3.923 -2.035l1.634 -8.173a5 5 0 0 1 4.904 -4.019h3.4 M14 15l4.07 4.284a2.3 2.3 0 0 0 3.925 -2.023l-1.6 -8.232 M8 9v2 M7 10h2 M14 10h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="profile-handle" viewBox="0 0 24 24"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M16 12v1.5a2.5 2.5 0 0 0 5 0v-1.5a9 9 0 1 0 -5.5 8.28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="profile-vibration" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -14 M8 4l2 0 M9 17l0 .01 M21 6l-2 3l2 3l-2 3l2 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="profile-sound-off" viewBox="0 0 24 24"><path d="M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602a5 5 0 0 1 -.535 .464 M17.7 5a9 9 0 0 1 2.362 11.086m-1.676 2.299a9 9 0 0 1 -.686 .615 M9.069 5.054l.431 -.554a.8 .8 0 0 1 1.5 .5v2m0 4v8a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l1.294 -1.664 M3 3l18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="profile-sound-on" viewBox="0 0 24 24"><path d="M15 8a5 5 0 0 1 0 8 M17.7 5a9 9 0 0 1 0 14 M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="profile-frame" viewBox="0 0 24 24"><path d="M9 3H4v5m11-5h5v5M4 16v5h5m11-5v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="profile-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="profile-color" viewBox="0 0 24 24"><path d="M12 3C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -106,7 +109,7 @@
           <div class="stat"><span class="duck " data-duck="gift"></span><span class="stat-l">Вы отдаёте</span><b id="ctSum">0</b></div>
           <div class="stat"><span class="duck " data-duck="sparkle"></span><span class="stat-l">Получите</span><b id="ctRange">от ×0,3 до ×3</b></div>
         </div>
-        <p class="rule">От 3 до 10 подарков меняются на один случайный. Разницу в цене вернём звёздами.</p>
+        <p class="rule">3–10 подарков на один случайный. Сдача звёздами.</p>
       </section>
 
       <!-- Арена -->
@@ -139,7 +142,7 @@
           </div>
         </div>
         <div class="list flat" id="arenaList"></div>
-        <p class="rule">Чем больше ставка, тем больше ваша территория. На чьей территории остановится мяч, тот забирает банк.</p>
+        <p class="rule">Больше ставка — больше территория</p>
       </section>
 
       <!-- Краш -->
@@ -150,7 +153,7 @@
           <div class="rocket" id="crRocket" aria-hidden="true"></div>
           <div class="crash-read"><b id="crashMult">×1,00</b><span id="crashNote">Старт через 6</span></div>
         </div>
-        <div class="cr-now" id="crNow"><span id="crNowBody"></span><span id="crNowText">Поставьте, пока идёт приём ставок</span></div>
+        <div class="cr-now" id="crNow"><span id="crNowBody"></span><span id="crNowText">Вы не сделали ставку</span></div>
         <div class="slots">
           <button class="slot stake-slot">
             <span class="slot-label">Ставка</span>
@@ -185,10 +188,10 @@
 
     <!-- ===== Задания ===== -->
     <main class="page" id="pageTasks" hidden>
-      <div class="hero"><span class="duck xl" data-duck="game" data-ny="presents" data-loop></span><h1>Задания</h1><p>Выполняйте и забирайте звёзды</p></div>
+      <div class="hero"><span class="duck xl" data-duck="game" data-ny="presents" data-loop></span><h1>Задания</h1><p>Звёзды за выполнение</p></div>
       <section class="card promo-card">
         <span class="duck" data-duck="gift"></span>
-        <div class="promo-main"><b>Промокод</b><span>Подарки и звёзды из канала и розыгрышей</span></div>
+        <div class="promo-main"><b>Промокод</b><span>Введите код и получите приз</span></div>
         <div class="promo-row"><input type="text" id="promoInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Введите промокод" maxlength="40" /><button class="mini-btn" id="promoGo">Активировать</button></div>
       </section>
       <section class="list" id="taskList"></section>
@@ -218,9 +221,10 @@
 
     <!-- ===== Профиль ===== -->
     <main class="page" id="pageProfile" hidden>
+      <!-- ny: живая сцена за шапкой профиля -->
+      <div class="ny-scene" id="nyScene" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1" data-src="img/winter/scene.mp4?v=1" data-poster="img/winter/scene.webp?v=1"></video><img class="ny-wreath" alt="" data-src="img/winter/wreath.webp"></div>
+      <button class="ny-duck" id="nyDuck" aria-label="Утка"></button>
       <section class="pf-banner" id="pfBanner">
-        <div class="pf-rings" id="pfRings" aria-hidden="true"></div>
-        <button class="pf-edit" id="bannerEdit">Оформить</button>
         <div class="ava xl" data-ava>Г</div>
         <h1><span data-name>Гость</span><img class="pf-gift" id="pfGift" alt="" hidden></h1>
         <p id="meHandle"></p>
@@ -360,24 +364,24 @@
         <div class="packs crypto" id="cryptoPacks"></div>
         <label class="dep-own"><span>Своя сумма</span><input id="cryptoOwn" type="number" inputmode="numeric" min="50" step="1" placeholder="от 50"><svg class="star"><use href="#star" /></svg></label>
         <button class="cta inline" id="cryptoPay" disabled>Выберите сумму</button>
-        <div class="dep-wait" id="cryptoWait" hidden><span class="duck lg" data-duck="think" data-loop></span><div><b>Ждём оплату</b><span id="cryptoWaitText">Оплатите счёт в боте, звёзды придут сами</span></div><button class="mini-btn" id="cryptoOpen">Открыть счёт</button></div>
+        <div class="dep-wait" id="cryptoWait" hidden><span class="duck lg" data-duck="think" data-loop></span><div><b>Ждём оплату</b><span id="cryptoWaitText">Оплатите счёт в боте</span></div><button class="mini-btn" id="cryptoOpen">Открыть счёт</button></div>
         <div class="dep-ton" id="tonDetails" hidden>
           <button class="dep-ton-row" data-copy-ton="ton"><span>Сумма</span><b id="tonAmount"></b><i>копировать</i></button>
           <button class="dep-ton-row" data-copy-ton="address"><span>Адрес</span><b id="tonAddress" class="mono"></b><i>копировать</i></button>
           <button class="dep-ton-row" data-copy-ton="comment"><span>Комментарий</span><b id="tonComment" class="mono"></b><i>копировать</i></button>
-          <p class="dep-note">Без этого комментария перевод не найдётся. Сумма не меньше указанной. Можно платить из Keeper или любого TON-кошелька.</p>
+          <p class="dep-note">Обязательно укажите комментарий, иначе перевод не зачислится. Подойдёт любой TON-кошелёк.</p>
         </div>
         <p class="dep-note" id="cryptoNote"></p>
       </div>
       <div class="dep-pane" data-pane="nft" hidden>
       <div class="dep-nft" id="depNft">
         <ol class="wd-steps">
-          <li><span>В своём профиле Telegram откройте NFT-подарок и нажмите «Передать»</span></li>
-          <li><span>Выберите <b class="nft-acc">@waynedeveloper</b>. Имя отправителя не скрывайте: по нему подарок найдёт ваш профиль</span></li>
-          <li><span>Через минуту подарок появится у вас в DuckChance по оценке игры</span></li>
+          <li><span>Откройте NFT-подарок в Telegram и нажмите «Передать»</span></li>
+          <li><span>Выберите <b class="nft-acc">@waynedeveloper</b>, имя отправителя не скрывайте</span></li>
+          <li><span>Подарок придёт в течение минуты</span></li>
         </ol>
         <div class="dep-btns"><button class="cta inline" id="depNftGo">Открыть <span class="nft-acc">@waynedeveloper</span></button><button class="cta inline ghost" id="depNftSync">Я отправил</button></div>
-        <p class="dep-note">Принимаются только NFT (улучшенные) подарки.</p>
+        <p class="dep-note">Только улучшенные подарки. Засчитываем по минимальной цене коллекции, редкость модели и фона не учитывается. После ставки, продажи или передачи вернуть этот NFT нельзя.</p>
       </div>
       </div>
     </div>
@@ -390,9 +394,9 @@
     <div class="sheet-body welcome">
       <span class="duck xl" data-duck="hatch" data-loop></span>
       <ol class="wl-steps">
-        <li><b>Играете звёздами Telegram</b><span>Пополняете баланс или каждый день забираете бесплатное яйцо со звёздами</span></li>
-        <li><b>Выбираете подарок-цель</b><span>Шанс выиграть виден до ставки. Не повезло, и ставка сгорает</span></li>
-        <li><b>Выигранные подарки ваши</b><span>Ставьте их снова, продавайте за звёзды или дарите друзьям</span></li>
+        <li><b>Получите звёзды</b><span>Пополните баланс или откройте бесплатное яйцо</span></li>
+        <li><b>Выберите подарок</b><span>Шанс виден до ставки. При проигрыше ставка сгорает</span></li>
+        <li><b>Заберите выигрыш</b><span>Подарок можно поставить, продать или передать</span></li>
       </ol>
       <button class="cta inline" id="wlGo">Разбить бесплатное яйцо</button>
     </div>
@@ -402,25 +406,10 @@
     <div class="grab"></div>
     <header class="sheet-head"><h3>Вывод в Telegram</h3><button class="sheet-x" data-close>Закрыть</button></header>
     <div class="sheet-body">
-      <div class="dep-hero"><span class="duck xl" data-duck="bag" data-loop></span><p>Вывести можно только подарки. Звёзды не выводятся: их можно тратить в играх.</p></div>
+      <div class="dep-hero"><span class="duck xl" data-duck="bag" data-loop></span><p>Вывести можно только подарки</p></div>
       <p class="wd-wager" id="wdWager" hidden></p>
       <div class="wd-box" id="wdBox"></div>
       <button class="cta inline" id="wdBtn" disabled>Вывод подарков скоро</button>
-    </div>
-  </section>
-
-  <section class="sheet" id="bannerSheet" role="dialog" aria-modal="true" aria-label="Оформление профиля" hidden>
-    <div class="grab"></div>
-    <header class="sheet-head"><h3>Оформление</h3><button class="sheet-x" data-close>Готово</button></header>
-    <div class="sheet-body">
-      <h4 class="sec-title">Подарок из коллекции</h4>
-      <div class="bn-gifts" id="bnGifts"></div>
-      <p class="bn-note">Подарки с отметкой ✦ из редких коллекций дают особый стиль: рамку аватарки и цвет ваших сообщений в чатах.</p>
-      <h4 class="sec-title">Или свой цвет</h4>
-      <div class="bn-colors" id="bnColors"></div>
-      <h4 class="sec-title">Узор</h4>
-      <div class="bn-syms" id="bnSyms"></div>
-      <button class="danger-btn" id="bnReset">Вернуть как было</button>
     </div>
   </section>
 
@@ -442,7 +431,7 @@
     <header class="sheet-head"><h3>Честная игра</h3><button class="sheet-x" data-close>Закрыть</button></header>
     <div class="sheet-body">
       <div class="verify" id="verifyBox" hidden></div>
-      <p class="sheet-text">Число раунда считается заранее из серверного сида, вашего сида и номера раунда. До игры виден только хэш серверного сида. После игры сид открывается, и результат можно пересчитать.</p>
+      <p class="sheet-text">Результат зависит от серверного сида, вашего сида и номера раунда. Хэш серверного сида виден до игры, сам сид — после. По ним можно проверить раунд.</p>
       <label class="field">Хэш сида следующего раунда<code id="fairHash"></code></label>
       <label class="field">Ваш сид<input type="text" id="clientSeed" maxlength="64" /></label>
       <label class="field">Номер следующего раунда<code id="fairNonce">0</code></label>
@@ -453,16 +442,16 @@
 
   <section class="sheet" id="giftSheet" role="dialog" aria-modal="true" aria-label="Подарок" hidden>
     <div class="grab"></div>
-    <header class="sheet-head"><h3><span id="gcName"></span> <span class="hint" id="gcNum"></span></h3><button class="sheet-x" data-close>Закрыть</button></header>
+    <header class="sheet-head"><h3><span id="gcName"></span></h3><button class="sheet-x" data-close>Закрыть</button></header>
     <div class="sheet-body">
       <div class="gc-hero" id="gcHero">
         <div class="gc-art" id="gcArt"></div>
-        <div class="gc-ttl"><b id="gcTitle"></b><span id="gcModel"></span></div>
+        <div class="gc-ttl"><b id="gcTitle"></b></div>
         <div class="gc-acts" id="gcActs">
-          <button class="gc-act" id="gcSend"><svg viewBox="0 0 24 24"><path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"/></svg><span>Передать</span></button>
-          <button class="gc-act" id="gcStake"><svg viewBox="0 0 24 24"><path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"/><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/></svg><span>Стейкинг</span></button>
-          <button class="gc-act" id="gcSell"><svg viewBox="0 0 24 24"><path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3z"/></svg><span>Продать</span></button>
-          <button class="gc-act" id="gcWithdraw"><svg viewBox="0 0 24 24"><path d="M12 4l0 12"/><path d="M8 8l4 -4l4 4"/><path d="M4 20l16 0"/></svg><span>Вывести</span></button>
+          <button class="gc-act" id="gcSend"><svg viewBox="0 0 24 24"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h3"/><path d="M16 22l5 -5"/><path d="M21 21.5v-4.5h-4.5"/></svg><span>Передать</span></button>
+          <button class="gc-act" id="gcStake"><svg viewBox="0 0 24 24"><path d="M9 14c0 1.657 2.686 3 6 3s6 -1.343 6 -3s-2.686 -3 -6 -3s-6 1.343 -6 3z"/><path d="M9 14v4c0 1.656 2.686 3 6 3s6 -1.344 6 -3v-4"/><path d="M3 6c0 1.072 1.144 2.062 3 2.598s4.144 .536 6 0c1.856 -.536 3 -1.526 3 -2.598c0 -1.072 -1.144 -2.062 -3 -2.598s-4.144 -.536 -6 0c-1.856 .536 -3 1.526 -3 2.598z"/><path d="M3 6v10c0 .888 .772 1.45 2 2"/><path d="M3 11c0 .888 .772 1.45 2 2"/></svg><span>Стейкинг</span></button>
+          <button class="gc-act" id="gcSell"><svg viewBox="0 0 24 24"><path d="M7 15h-3a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v3"/><path d="M7 9m0 1a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1z"/><path d="M12 14a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/></svg><span>Продать</span></button>
+          <button class="gc-act" id="gcWithdraw"><svg viewBox="0 0 24 24"><path d="M15 10l-4 4l6 6l4 -16l-18 7l4 2l2 6l3 -4"/></svg><span>Вывести</span></button>
         </div>
       </div>
       <p class="gc-note" id="gcNote" hidden></p>
@@ -515,10 +504,10 @@
     <header class="sheet-head"><h3>Создать</h3><button class="sheet-x" data-close>Отмена</button></header>
     <div class="sheet-body">
       <div class="seg flush" id="ncKind"><button data-k="group" class="on">Группа</button><button data-k="channel">Канал</button></div>
-      <p class="sheet-text" id="ncHint">В группе пишут все участники.</p>
+      <p class="sheet-text" id="ncHint">Писать могут все участники</p>
       <div class="nc-top"><button class="nc-photo" id="ncPhoto" aria-label="Фото"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg></button><input id="ncTitle" maxlength="48" placeholder="Название" /></div>
-      <div class="adm-row"><input id="ncAbout" maxlength="200" placeholder="Описание, можно пропустить" /></div>
-      <label class="row pn-row nc-private"><span class="grow">Закрытая<i>Не видна в поиске, вступить можно только по приглашению</i></span><input type="checkbox" class="sw" id="ncPrivate" /></label>
+      <div class="adm-row"><input id="ncAbout" maxlength="200" placeholder="Описание (необязательно)" /></div>
+      <label class="row pn-row nc-private"><span class="grow">Закрытый доступ<i>Не видно в поиске, вступить можно по приглашению</i></span><input type="checkbox" class="sw" id="ncPrivate" /></label>
       <button class="cta inline" id="ncGo">Создать</button>
     </div>
   </section>
@@ -535,7 +524,7 @@
     <header class="sheet-head"><h3>Стейкинг</h3><button class="sheet-x" data-close>Отмена</button></header>
     <div class="sheet-body">
       <div class="lk-gift" id="lkGift"></div>
-      <p class="sheet-text">Подарок остаётся вашим и его можно поставить на обложку профиля. Пока идёт срок, его нельзя продать, поставить в игре или передать. В конце срока вы получите звёзды.</p>
+      <p class="sheet-text">Награду можно забрать в конце срока. До этого подарок нельзя продать, поставить или передать.</p>
       <div class="lk-plans" id="lkPlans"></div>
       <button class="cta inline" id="lkGo">Отправить в стейкинг</button>
     </div>
@@ -544,16 +533,17 @@
 
   <canvas class="fx" id="fx" aria-hidden="true"></canvas>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="gifts.js?v=52"></script>
-  <script src="js/core.js?v=strike-3"></script>
-  <script src="js/modes/classic.js?v=strike-2"></script>
+  <script src="gifts.js?v=53"></script>
+  <script src="js/core.js?v=65"></script>
+  <script src="js/modes/classic.js?v=61"></script>
   <script src="js/modes/contract.js?v=51"></script>
-  <script src="js/modes/arena.js?v=51"></script>
-  <script src="js/modes/crash.js?v=51"></script>
+  <script src="js/modes/arena.js?v=52"></script>
+  <script src="js/modes/crash.js?v=52"></script>
   <script src="js/modes/egg.js?v=51"></script>
-  <script src="js/social.js?v=52"></script>
-  <script src="js/profile.js?v=55"></script>
-  <script src="js/admin.js?v=56"></script>
+  <script src="js/social.js?v=55"></script>
+  <script src="js/profile.js?v=61"></script>
+  <script src="js/admin.js?v=57"></script>
+  <script src="winter.js?v=2"></script>
   <script>App.start();</script>
 </body>
 </html>

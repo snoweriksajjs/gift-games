@@ -1,0 +1,81 @@
+/* Новогоднее оформление: снег на карточках, гирлянда, сцена в профиле.
+   Работает, только когда у <html> есть класс ny (ставится в index.html: декабрь и до 14 января).
+   Чтобы убрать совсем: удалить winter.css, winter.js, img/winter и строки с пометкой ny в index.html. */
+.ny-scene { display: none; }
+
+/* ---------- снег на верхней кромке ---------- */
+/* картинка шире карточки на 16 с каждой стороны, кромка карточки на 16/40 её высоты */
+html.ny :is(#pageProfile .tgp-info, .profile-preferences .list, .promo-card, .mode.upgrader, .cta-bar .cta, #pageFriends .kpi, #pageProfile .tgp-gift, #pageProfile .tgp-bal, .stars-pill) { position: relative; overflow: visible; }
+html.ny :is(#pageProfile .tgp-info, .profile-preferences .list, .promo-card, .mode.upgrader, .cta-bar .cta, #pageFriends .kpi, #pageProfile .tgp-gift, #pageProfile .tgp-bal, .stars-pill)::after {
+  content: ""; position: absolute; z-index: 2; top: 0; left: -4.665%; width: 109.33%; aspect-ratio: 375 / 40; transform: translateY(-40%);
+  background: var(--ny-cap, url("img/winter/cap-w1.webp")) 0 0 / 100% 100% no-repeat; pointer-events: none;
+}
+html.ny :is(.profile-preferences .list, .promo-card, .cta-bar .cta) { --ny-cap: url("img/winter/cap-w2.webp"); }
+html.ny :is(#pageProfile .tgp-bal, .stars-pill, #pageFriends .kpi)::after { left: -7.77%; width: 115.53%; aspect-ratio: 238 / 40; background-image: url("img/winter/cap-pill.webp"); }
+html.ny #pageProfile .tgp-gift::after { left: -14.68%; width: 129.36%; aspect-ratio: 141 / 40; background-image: url("img/winter/cap-t1.webp"); }
+html.ny #pageProfile .tgp-gift:nth-child(3n + 2)::after { background-image: url("img/winter/cap-t2.webp"); }
+html.ny #pageProfile .tgp-gift:nth-child(3n)::after { background-image: url("img/winter/cap-t3.webp"); }
+html.ny :is(#pageFriends .kpi:nth-child(2), #pageProfile .tgp-gift:nth-child(6n + 4))::after { transform: translateY(-40%) scaleX(-1); }
+html.ny #pageProfile .tgp-gifts { row-gap: 18px; }                    /* место под снег между рядами */
+html.ny #pageProfile .tgp-tab { padding-top: 24px; }
+html.ny .profile-preferences h2 { padding-bottom: 20px; }
+html.ny .profile-preferences .row:first-child { border-radius: 26px 26px 0 0; }
+html.ny .profile-preferences .row:last-child { border-radius: 0 0 26px 26px; }
+html.ny .cta-bar { padding-top: 30px; background: linear-gradient(transparent, var(--bg) 26px); }
+html.ny .mode.upgrader { margin-top: 10px; }
+
+/* ---------- шапка Санты на аватарке ---------- */
+html.ny .bar-me { position: relative; }
+html.ny .bar-me::after { content: ""; position: absolute; top: -14px; right: -9px; width: 35px; height: 23px; transform: rotate(16deg) scaleX(-1);
+  background: url("img/winter/hat.webp") center / contain no-repeat; pointer-events: none; }
+
+/* ---------- гирлянда над «Заданиями» и «Друзьями» ---------- */
+html.ny .page > .hero { position: relative; padding-top: 34px; }
+html.ny .page > .hero::before, html.ny .page > .hero::after {
+  content: ""; position: absolute; z-index: -1; top: -8px; left: 50%; width: min(100vw, 480px); aspect-ratio: 1125 / 200; transform: translateX(-50%);
+  background: url("img/winter/lights-off.webp") 0 0 / 100% 100% no-repeat; pointer-events: none;
+}
+html.ny .page > .hero::after { background-image: url("img/winter/lights-on.webp"); animation: ny-lights 5s ease-in-out infinite; }
+@keyframes ny-lights { 0%, 38%, 100% { opacity: 1; } 55%, 72% { opacity: .12; } 60%, 66% { opacity: .55; } }
+
+/* ---------- живая сцена в профиле ---------- */
+html.ny #pageProfile { position: relative; --ny-w: min(100vw, 480px); }
+html.ny .ny-scene {
+  display: block; position: absolute; z-index: -1; left: 50%; width: var(--ny-w); aspect-ratio: 786 / 920; transform: translateX(-50%); pointer-events: none;
+  top: calc(134px - var(--ny-w) * .4275);               /* середина венка совпадает с серединой аватарки */
+}
+html.ny .ny-scene :is(video, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+html.ny .ny-scene::after { content: ""; position: absolute; inset: -1px 0;
+  background: linear-gradient(#0a0a0a, rgba(10, 10, 10, .5) 9%, rgba(10, 10, 10, 0) 24%, rgba(10, 10, 10, 0) 58%, rgba(10, 10, 10, .62) 77%, #0a0a0a 98%); }
+html.ny #pageProfile:has(.tgp-c .pr-frame) .ny-wreath { display: none; }        /* у кого надета рамка, тому без венка */
+html.ny #pageProfile .tgp-hero { height: 200px; }
+html.ny #pageProfile .tgp-spark { display: none; }
+html.ny #pageProfile .tgp-c > .pr-ava { box-shadow: none; }
+html.ny .ny-duck { display: block; position: absolute; z-index: 5; right: 0; top: calc(134px + var(--ny-w) * .13); width: 32%; height: 92px; background: none; -webkit-tap-highlight-color: transparent; }
+.ny-duck { display: none; }
+
+/* ---------- экран загрузки и окно выигрыша ---------- */
+html.ny .splash { background: linear-gradient(rgba(10, 10, 10, .3), transparent 20%, transparent 62%, #0a0a0a 92%), #0a0a0a url("img/winter/splash.webp") 58% 0 / auto 100% no-repeat; }
+html.ny .splash-duck { display: none; }
+html.ny .splash-bar { position: absolute; left: 50%; bottom: calc(72px + var(--safe-b)); margin-left: -70px; }
+html.ny .splash-logo { height: 26px; }
+/* подарок стоит на пеньке: готовый рендер (img/winter/gifts), сверху падает снег и оседает на самом подарке */
+html.ny .res-art:not(.stars) { height: auto; aspect-ratio: 10 / 7; background: #0b1830 url("img/winter/stump.webp") 50% 50% / cover no-repeat; }
+html.ny .res-art:not(.stars, .ny-prize) :is(img, .anim) { width: 150px; height: 150px; top: 39%; }    /* если рендера этого подарка нет */
+html.ny .ny-prize > img { inset: 0; width: 100%; height: 100%; transform: none; opacity: 0; transition: opacity .3s; }
+html.ny .ny-prize.go > .np-a { opacity: 1; }
+html.ny .ny-prize.go > .np-b { opacity: 1; transition: opacity 5s cubic-bezier(.3, 0, .6, 1) .9s; }
+.ny-prize > i { position: absolute; inset: -300px 0 0; pointer-events: none; background: url("img/winter/fall-a.webp") 0 0 / 190px 240px; animation: ny-fall-a 6.5s linear infinite; }
+.ny-prize > i:last-child { background: url("img/winter/fall-b.webp") 0 0 / 250px 300px; animation: ny-fall-b 4.6s linear infinite; }
+@keyframes ny-fall-a { to { transform: translate3d(0, 240px, 0); } }
+@keyframes ny-fall-b { to { transform: translate3d(0, 300px, 0); } }
+@media (prefers-reduced-motion: reduce) { .ny-prize > i { display: none; } html.ny .ny-prize.go > .np-b { transition: none; } }
+
+/* ---------- падающий снег ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html.ny .winter-snow::before, html.ny .winter-snow::after { inset: -480px 0 0; background: url("img/winter/snow-far.webp") 0 0 / 375px 480px; animation: ny-fall 26s linear infinite; opacity: .75; }
+  html.ny .winter-snow::after { background-image: url("img/winter/snow-near.webp"); animation-duration: 15s; animation-delay: -6s; opacity: .5; }
+}
+@keyframes ny-fall { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(9px, 240px, 0); } to { transform: translate3d(0, 480px, 0); } }
+@media (prefers-reduced-motion: reduce) { html.ny .page > .hero::after { animation: none; } }
+html.ny :is(.promo-card, #pageFriends .pair) { margin-top: 8px; }

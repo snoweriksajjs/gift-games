@@ -127,24 +127,15 @@ def _key(d):
 
 
 def render(d):
-    """d: name, handle, photo, look {c1,c2,cp,sym,gift}, balance, gifts [ids], staked."""
+    """d: name, handle, photo, balance, gifts [ids], staked."""
     out = os.path.join(CACHE, f"card_{_key(d)}.mp4")
     if os.path.exists(out) and os.path.getsize(out) > 0:
         return out
     cat = _catalog()
-    look = d.get("look") or {}
-    c1 = _hex(look.get("c1"), "#5ea8ff")
-    c2 = _hex(look.get("c2"), "#2f6fe0")
-    cp = _hex(look.get("cp"), "#1f55b8")
+    c1, c2 = (42, 42, 46), (12, 12, 14)          # чёрная карточка: цветов и узоров у подарков больше нет
     gifts = [cat[g] for g in (d.get("gifts") or []) if g in cat]
     gifts.sort(key=lambda g: -g["price"])
     value = sum(g["price"] for g in gifts)
-    special = cat.get(look.get("gift") or "")
-    top_price = {}
-    for g in cat.values():
-        top_price[g["gift"]] = max(top_price.get(g["gift"], 0), g["price"])
-    if special and top_price.get(special["gift"], 0) < 5000:
-        special = None
 
     AX, AY, AR = 300, 285, 118            # центр и радиус аватарки
 
@@ -155,18 +146,6 @@ def render(d):
     for x in range(560, W):           # справа чуть темнее, чтобы текст читался
         sd.line([(x, 0), (x, H)], fill=(0, 0, 0, int(70 * min(1, (x - 560) / 240))))
     base.alpha_composite(shade)
-
-    # символы узора, по кольцам
-    sym = None
-    if look.get("sym"):
-        try:
-            sym = _fetch(look["sym"])
-        except Exception:
-            sym = None
-    rings = []
-    if sym:
-        for k, (r, n, o, s) in enumerate([(178, 8, .5, 50), (258, 12, .34, 46), (345, 16, .21, 40), (440, 22, .12, 36), (545, 28, .07, 32)]):
-            rings.append((r, n, _with_alpha(_tint(sym, cp, s), o), s, 1 if k % 2 else -1, k))
 
     # аватарка
     try:
@@ -179,25 +158,7 @@ def render(d):
         av = _circle(g2, AR * 2)
         ImageDraw.Draw(av).text((AR, AR + 4), (d.get("name") or "?").strip()[:1].upper(), font=_font("Bold", 110), fill=(255, 255, 255), anchor="mm")
 
-    # рамка: у редкой коллекции вращается цветное кольцо, у остальных просто белое
-    ring_img = None
     RR = AR + 14
-    if special:
-        size = RR * 2
-        ring_img = Image.new("RGBA", (size * 2, size * 2))
-        rd = ImageDraw.Draw(ring_img)
-        cols = [c1, (255, 255, 255), c2, cp, c1]
-        steps = 180
-        for i in range(steps):
-            t = i / steps * (len(cols) - 1)
-            a, b = cols[int(t)], cols[min(len(cols) - 1, int(t) + 1)]
-            f = t - int(t)
-            col = tuple(int(a[j] + (b[j] - a[j]) * f) for j in range(3)) + (255,)
-            rd.pieslice((0, 0, size * 2 - 1, size * 2 - 1), i * 360 / steps, (i + 1) * 360 / steps + 1, fill=col)
-        hole = Image.new("L", (size * 2, size * 2), 0)
-        ImageDraw.Draw(hole).ellipse((22, 22, size * 2 - 23, size * 2 - 23), fill=255)
-        ring_img.putalpha(Image.composite(Image.new("L", hole.size, 0), ring_img.getchannel("A"), hole))   # дырка под аватарку
-        ring_img = ring_img.resize((size, size), Image.LANCZOS)
 
     # текст и логотип
     txt = Image.new("RGBA", (W, H))
@@ -209,15 +170,6 @@ def render(d):
     td.text((AX, 470), name, font=_font("Bold", fs), fill=(255, 255, 255), anchor="mm")
     if d.get("handle"):
         td.text((AX, 516), "@" + d["handle"], font=_font("Medium", 30), fill=(255, 255, 255, 200), anchor="mm")
-    if special:
-        label = special["gift"]
-        f = _font("SemiBold", 24)
-        w = td.textlength(label, font=f) + 66
-        pill = _rounded((int(w), 44), 22, (255, 255, 255, 46))
-        x0 = int(AX - w / 2)
-        txt.alpha_composite(pill, (x0, 548))
-        _star(td, x0 + 26, 570, 11, (255, 255, 255))
-        td.text((x0 + 44, 570), label, font=f, fill=(255, 255, 255), anchor="lm")
 
     L = 610
     try:
@@ -251,7 +203,7 @@ def render(d):
     tiles = []
     for i, g in enumerate(gifts[:3]):
         x = L + i * (sw + 12)
-        tile = _radial((sw, 150), (sw / 2, 60), _hex(g.get("c1"), "#888888"), _hex(g.get("c2"), "#555555"), 150)
+        tile = _radial((sw, 150), (sw / 2, 60), (52, 52, 57), (28, 28, 31), 150)
         m = _rounded((sw, 150), 22, (255, 255, 255, 255)).getchannel("A")
         tile.putalpha(m)
         try:
@@ -277,25 +229,10 @@ def render(d):
     for fi in range(n):
         t = fi / n
         fr = base.copy()
-        for r, cnt, img, s, dirn, k in rings:
-            off = dirn * t * (2 * math.pi / cnt)       # за цикл кольцо сдвигается ровно на один символ
-            for i in range(cnt):
-                a = (i + (k % 2) * 0.5) / cnt * 2 * math.pi + off
-                fr.alpha_composite(img, (int(AX + math.cos(a) * r - s / 2), int(AY + math.sin(a) * r * 0.82 - s / 2)))
-        if ring_img is not None:
-            rot = ring_img.rotate(-360 * t, resample=Image.BICUBIC)
-            fr.alpha_composite(rot, (AX - RR, AY - RR))
-        else:
-            halo = Image.new("RGBA", (RR * 2, RR * 2))
-            ImageDraw.Draw(halo).ellipse((4, 4, RR * 2 - 5, RR * 2 - 5), outline=(255, 255, 255, 150), width=8)
-            fr.alpha_composite(halo, (AX - RR, AY - RR))
+        halo = Image.new("RGBA", (RR * 2, RR * 2))
+        ImageDraw.Draw(halo).ellipse((4, 4, RR * 2 - 5, RR * 2 - 5), outline=(255, 255, 255, 150), width=8)
+        fr.alpha_composite(halo, (AX - RR, AY - RR))
         fr.alpha_composite(av, (AX - AR, AY - AR))
-        if special:          # маленький подарок на аватарке
-            try:
-                si = _fetch(special["img"]).resize((92, 92), Image.LANCZOS)
-                fr.alpha_composite(si, (AX + 52, AY + 40 + int(4 * math.sin(t * 2 * math.pi))))
-            except Exception:
-                pass
         for x, tile, gi, i in tiles:
             fr.alpha_composite(tile, (x, 452))
             if gi is not None:
@@ -391,12 +328,12 @@ def render_ref(d):
     tiles = []
     for (cx, cy, sz), g in zip(spots, hero):
         glow = Image.new("RGBA", (sz * 2, sz * 2))
-        gc = _hex(g.get("c1"), "#888888")
+        gc = (110, 110, 118)
         gd = ImageDraw.Draw(glow)
         for i in range(30, 0, -1):
             r = sz * i / 30
             gd.ellipse((sz - r, sz - r, sz + r, sz + r), fill=gc + (int(10 * (30 - i) / 30 + 2),))
-        disk = _circle(_radial((sz, sz), (sz / 2, sz * .4), gc, _hex(g.get("c2"), "#444444"), sz * .8), sz)
+        disk = _circle(_radial((sz, sz), (sz / 2, sz * .4), gc, (40, 40, 44), sz * .8), sz)
         try:
             gi = _fetch(g["img"]).resize((int(sz * .82), int(sz * .82)), Image.LANCZOS)
         except Exception:

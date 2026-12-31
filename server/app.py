@@ -69,12 +69,11 @@ def clean_media(url, exts):
         return ""
     return url if os.path.exists(os.path.join(MEDIA, name)) else ""
 # текст под реферальным баннером: его видят друзья, которым его переслали
-REF_CAPTION = ("🎁 <b>Залетай в DuckChance</b>\n\n"
-               "Тут выбивают NFT-подарки Telegram: Plush Pepe, Durov's Cap, Heart Locket и ещё полсотни коллекций.\n\n"
-               "🥚 Каждый день бесплатное яйцо с подарком внутри\n"
-               "⚡ Апгрейд, краш, арена: раунд длится секунды\n"
-               "🔒 Шанс виден до ставки\n\n"
-               "Жми кнопку и забирай первое яйцо 👇")
+REF_CAPTION = ("🎁 <b>DuckChance</b>\n\n"
+               "Игры на NFT-подарки Telegram: Plush Pepe, Durov's Cap, Heart Locket и другие.\n\n"
+               "🥚 Бесплатное яйцо каждый день: от 30 до 300 звёзд\n"
+               "⚡ Апгрейд, контракт, арена, краш\n"
+               "🔒 Шанс виден до ставки")
 RESERVED = {"admin", "admins", "support", "duckchance", "telegram", "settings", "official", "moderator"}
 
 # права админа и разрешения участников, как в Telegram
@@ -404,7 +403,7 @@ def notify(cid, uid, text, gift):
         return
     last_ping[(cid, other["id"])] = time.time()
     name = user_card(uid)["name"]
-    body = f"{name} отправил вам подарок" if gift else f"Новое сообщение от {name}"
+    body = f"Вам подарок от {name}" if gift else f"Новое сообщение от {name}"
     url = f"{SITE}?{urllib.parse.urlencode({'v': VER, 'chat': cid})}"
 
     def send():

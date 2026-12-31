@@ -6,15 +6,16 @@
 Пополнение и вывод работают, только пока последняя сверка подарков прошла успешно.
 
 Пополнение: игрок дарит NFT-подарок аккаунту. Сервер раз в 30 секунд и по кнопке «Я отправил подарок» читает
-подарки аккаунта, находит новый в каталоге по коллекции, модели и фону и кладёт игроку в инвентарь.
+подарки аккаунта, находит новый в каталоге по коллекции и кладёт игроку в инвентарь.
 Подарки, которые лежали на аккаунте до первой сверки, личные: их не трогаем.
 
-Вывод: сервер берёт такой же настоящий подарок из запаса и передаёт игроку. Подарок, который игрок положил сам
-или выиграл из запаса, закреплён за ним, пока лежит у него. Комиссию Telegram за передачу аккаунт платит звёздами,
+Вывод: в игре подарок одной коллекции один («Plush Pepe»), а модель выпадает случайно при выводе: сервер берёт
+случайный подарок этой коллекции из запаса. Свой пополненный подарок игрок забирает обратно именно тот, а за
+выигрышем из запаса закрепляется, что подарок коллекции будет, но не его модель. Комиссию Telegram за передачу аккаунт платит звёздами,
 игрок возмещает её из игрового баланса. Передать можно только тому, кого аккаунт «знает»: игрок, который дарил
 подарок или писал аккаунту.
 """
-import json, os, threading, time
+import json, os, random, threading, time
 from concurrent.futures import TimeoutError as WaitTimeout
 
 import bank
@@ -165,8 +166,8 @@ def sync():
         _sync_err["text"] = ""
         resolve_sending(owned)
     for d in unknown:
-        admins(f"Пришёл NFT-подарок {d['title']} от id {d['sender']}, но его модели или фона нет в каталоге. Зачислите игроку вручную через выдачи.")
-        send_to(d["sender"], f"Подарок {d['title']} получен. Его пока нет в каталоге игры: админ проверит и зачислит вручную.")
+        admins(f"Пришёл NFT-подарок {d['title']} от id {d['sender']}, но его коллекции нет в каталоге. Зачислите игроку вручную через выдачи.")
+        send_to(d["sender"], f"Подарок {d['title']} получен. Зачислим после ручной проверки.")
     credit_pending()
     return True
 
@@ -198,11 +199,11 @@ def credit(r):
             G["db"].execute("UPDATE nft_stock SET inv=? WHERE owned=?", (inv, r["owned"]))
     if inv is None:
         if fresh:
-            send_to(uid, f"Подарок {r['title']} получен. Откройте DuckChance, и он появится у вас в профиле.")
+            send_to(uid, f"Подарок {r['title']} получен. Откройте DuckChance, чтобы забрать его.")
         return
     G["admin"].ref_activate(uid)          # пополнение засчитывается для бонуса пригласившему
     g = catalog.get(r["gift"])
-    send_to(uid, f"Подарок {r['title']} зачислен в DuckChance" + (f", оценка ⭐ {g['price']}" if g else "") + ".")
+    send_to(uid, f"Подарок {r['title']} зачислен" + (f". Цена: {g['price']} ⭐" if g else ""))
 
 
 def credit_pending(uid=None):
@@ -228,52 +229,71 @@ def prize_from_stock(uid, value):
     rows = G["db"].execute("SELECT s.owned, s.gift FROM nft_stock s WHERE s.state='stock' AND COALESCE(s.deposit, '') NOT IN ('new', 'waiting') AND s.movable=1 AND s.gift IS NOT NULL "
                            "AND (s.inv IS NULL OR NOT EXISTS (SELECT 1 FROM inventory i WHERE i.uid=s.inv))").fetchall()
     best = None
-    for r in rows:
+    for r in random.sample(rows, len(rows)):        # среди одинаковых по цене берём случайный
         g = catalog.get(r["gift"])
         if g and value * PRIZE_SHARE <= g["price"] <= value and (not best or g["price"] > best[0]["price"]):
             best = (g, r["owned"])
     if not best:
         return None
-    inv = bank.add_gift(uid, best[0]["id"], "выигрыш подарком из наличия")
+    g = catalog.get(f"c{best[0]['ci']}.0.0")          # игроку: просто коллекция, модель выпадет при выводе
+    inv = bank.add_gift(uid, g["id"], "выигрыш подарком из наличия")
     G["db"].execute("UPDATE nft_stock SET inv=? WHERE owned=?", (inv, best[1]))
-    return best[0], inv
+    return g, inv
 
 
 def reserve(inv, gid):
-    """Выигранный подарок (апгрейд) закрепляем за игроком, если такой же есть в запасе. Внутри транзакции."""
-    r = G["db"].execute("SELECT owned FROM nft_stock WHERE state='stock' AND COALESCE(deposit, '') NOT IN ('new', 'waiting') AND movable=1 AND gift=? "
-                        "AND (inv IS NULL OR NOT EXISTS (SELECT 1 FROM inventory i WHERE i.uid=nft_stock.inv)) LIMIT 1", (gid,)).fetchone()
-    if r:
-        G["db"].execute("UPDATE nft_stock SET inv=? WHERE owned=?", (inv, r["owned"]))
+    """Выигранный подарок (апгрейд) закрепляем за игроком, если в запасе есть подарок той же коллекции. Внутри транзакции."""
+    ci = catalog.col(gid)
+    rows = [r["owned"] for r in free_stock() if catalog.col(r["gift"]) == ci]
+    if ci is not None and rows:
+        G["db"].execute("UPDATE nft_stock SET inv=? WHERE owned=?", (inv, random.choice(rows)))
+
+
+STOCK = ("SELECT s.owned, s.gift, s.fee, s.next_at, s.inv, s.sender, s.deposit FROM nft_stock s WHERE s.state='stock' "
+         "AND COALESCE(s.deposit, '') NOT IN ('new', 'waiting') AND s.movable=1 AND s.gift IS NOT NULL ")
+
+
+def free_stock():
+    return [dict(r) for r in G["db"].execute(
+        STOCK + "AND (s.inv IS NULL OR NOT EXISTS (SELECT 1 FROM inventory i WHERE i.uid=s.inv))").fetchall()]
 
 
 # ---------- вывод ----------
 def availability(uid, now=None):
-    """Какие подарки игрока можно вывести: {номер в инвентаре: {"owned", "fee", "at"}}. Под общей блокировкой."""
+    """Какие подарки игрока можно вывести: {номер в инвентаре: {"pool", "fee", "at"}}. Под общей блокировкой.
+    pool: подарки склада, из которых при выводе случайно выпадет один. Свой пополненный подарок игрок забирает обратно
+    именно тот. Закрепление за выигрышем гарантирует, что подарок коллекции будет, но не какая у него модель."""
     now = now or int(time.time())
-    items = [dict(r) for r in G["db"].execute("SELECT uid, gift FROM inventory WHERE user=? AND stake IS NULL", (uid,)).fetchall()]
-    gifts = sorted({i["gift"] for i in items})
-    stock = []
-    for k in range(0, len(gifts), 500):
-        part = gifts[k:k + 500]
-        stock += [dict(r) for r in G["db"].execute(
-            f"SELECT s.owned, s.gift, s.fee, s.next_at, s.inv, EXISTS (SELECT 1 FROM inventory i WHERE i.uid=s.inv) AS held "
-            f"FROM nft_stock s WHERE s.state='stock' AND COALESCE(s.deposit, '') NOT IN ('new', 'waiting') AND s.movable=1 AND s.gift IN ({','.join('?' * len(part))}) ORDER BY s.fee", part).fetchall()]
-    used, out = set(), {}
-    mine = {i["uid"] for i in items}
-    for s in stock:                       # сначала подарки, закреплённые за этим игроком
-        if s["held"] and s["inv"] in mine:
-            out[s["inv"]] = s
-            used.add(s["owned"])
+    items = [dict(r) for r in G["db"].execute("SELECT uid, gift FROM inventory WHERE user=? AND stake IS NULL ORDER BY uid", (uid,)).fetchall()]
+    if not items:
+        return {}
+    pins = {r["inv"]: dict(r) for r in G["db"].execute(
+        STOCK + "AND s.inv IN (SELECT uid FROM inventory WHERE user=? AND stake IS NULL)", (uid,)).fetchall()}
+    failed = {r["owned"] for r in G["db"].execute("SELECT owned FROM withdrawals WHERE user=? AND status='failed'", (uid,)).fetchall()}
     free = {}
-    for s in stock:
-        if not s["held"] and s["owned"] not in used:
-            free.setdefault(s["gift"], []).append(s)
+    for s in free_stock():
+        free.setdefault(catalog.col(s["gift"]), []).append(s)
+    ready = lambda rows: [s for s in rows if not s["next_at"] or s["next_at"] <= now]
+    out, taken = {}, {}
     for i in items:
-        if i["uid"] not in out and free.get(i["gift"]):
-            out[i["uid"]] = free[i["gift"]].pop(0)
-    return {u: {"owned": s["owned"], "fee": int(s["fee"] or 0), "at": s["next_at"] if s["next_at"] and s["next_at"] > now else None}
-            for u, s in out.items()}
+        ci = catalog.col(i["gift"])
+        spare, pin = free.get(ci, []), pins.get(i["uid"])
+        own = pin and pin["deposit"] == "credited" and pin["sender"] == uid
+        if pin and (own or pin["owned"] in failed):   # сорвавшийся вывод повторяем с той же моделью, перевыбрать нельзя
+            pool, at = ready([pin]), pin["next_at"]
+        elif pin:
+            pool, at = ready([pin] + spare), pin["next_at"]
+        else:                                     # незакреплённых подарков можно вывести не больше, чем свободных на складе
+            n = taken.get(ci, 0)
+            if n >= len(spare):
+                continue
+            taken[ci] = n + 1
+            pool = ready(spare)
+            later = sorted(s["next_at"] for s in spare if s not in pool)
+            if n >= len(pool):
+                at, pool = later[n - len(pool)], []
+        out[i["uid"]] = {"pool": pool, "fee": max((int(s["fee"] or 0) for s in pool), default=0), "at": None if pool else at}
+    return out
 
 
 def public():
@@ -363,7 +383,12 @@ def _withdraw(uid, body):
             raise err(409, "not in stock")
         if a["at"]:
             raise err(409, f"later:{a['at']}")
-        st = bank.q1("SELECT owned, gift, name, title, fee FROM nft_stock WHERE owned=? AND state='stock'", a["owned"])
+        cap = body.get("fee")                 # комиссия, на которую согласился игрок: дороже не берём
+        pool = a["pool"] if isinstance(cap, bool) or not isinstance(cap, int) else [s for s in a["pool"] if int(s["fee"] or 0) <= cap]
+        if not pool:
+            raise err(409, "not in stock")
+        pick = random.choice(pool)
+        st = bank.q1("SELECT owned, gift, name, title, fee, raw FROM nft_stock WHERE owned=? AND state='stock'", pick["owned"])
         fee = int(st["fee"] or 0)
         if fee and (star_balance(c) or 0) < fee:      # комиссию платит аккаунт: без звёзд Telegram откажет
             low_stars(fee)
@@ -388,7 +413,15 @@ def _withdraw(uid, body):
     finish(rec)
     _bal["at"] = 0                        # после передачи звёзд на аккаунте стало меньше
     with G["lock"]:
-        return {"ok": True, "title": st["title"], "name": st["name"], "fee": fee, "state": bank.state(uid)}
+        return {"ok": True, "title": st["title"], "name": st["name"], "model": model_of(st), "fee": fee, "state": bank.state(uid)}
+
+
+def model_of(st):
+    """Какая модель выпала: из данных Telegram о подарке."""
+    try:
+        return ((json.loads(st["raw"] or "{}").get("gift") or {}).get("model") or {}).get("name") or ""
+    except ValueError:
+        return ""
 
 
 _low = {"at": 0}

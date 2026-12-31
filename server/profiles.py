@@ -21,7 +21,7 @@ def check_of(style):
 # цвет ника: однотонные для всех, градиенты для аккаунтов с галочкой
 NAME_SOLID = ["red", "orange", "violet", "green", "cyan", "blue", "pink"]
 NAME_GRAD = ["sunset", "berry", "sea", "night", "gold", "aqua", "fire", "candy"]
-FRAMES = ["wings", "ripple", "dusk"]
+FRAMES = ["wings"]
 STORY_TTL = 86400
 
 

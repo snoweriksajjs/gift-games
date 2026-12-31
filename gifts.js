@@ -9,14 +9,7 @@ window.GIFT_DATA = {"cols":[["Santa Hat",653,[["80s TV",15],["All-Star",5],["Aur
   const cols = D.cols, bds = D.bds;
   const floors = cols.map((c) => c[1]);                  // минимальная цена коллекции в звёздах
   const baseFloors = Object.fromEntries(cols.map((c) => [c[0], c[1]]));
-  // множитель редкости: модель и фон. Самый частый = ×1, редкие дороже, общий множитель не больше ×15
-  const MM = cols.map((c) => { const mx = Math.max(...c[2].map((m) => m[1])); return c[2].map((m) => Math.pow(mx / Math.max(1, m[1]), 0.7)); });
-  const BM = cols.map((c) => { const mx = Math.max(...c[3].map((b) => b[1])); return c[3].map((b) => Math.pow(mx / Math.max(1, b[1]), 0.5) * (/^(Black|Onyx Black)$/.test(bds[b[0]][0]) ? 1.35 : 1)); });
-  const base = []; let N = 0;
-  cols.forEach((c, i) => { base[i] = N; N += c[2].length * c[3].length; });
-  const mult = (ci, mi, li) => Math.min(15, MM[ci][mi] * BM[ci][li]);
-  const priceOf = (ci, mi, li) => Math.max(1, Math.round(floors[ci] * mult(ci, mi, li)));
-  const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const priceOf = (ci) => Math.max(1, Math.round(floors[ci]));
 
   function parse(id) {
     if (typeof id !== "string") return null;
@@ -32,83 +25,51 @@ window.GIFT_DATA = {"cols":[["Santa Hat",653,[["80s TV",15],["All-Star",5],["Aur
     if (g) return g;
     const p = parse(id);
     if (!p) return undefined;
-    const [ci, mi, li] = p, c = cols[ci], m = c[2][mi], b = bds[c[3][li][0]];
-    const symbol = c[4][hash(id[0] === "g" ? D.legacy[+id.slice(1)] : id) % c[4].length];
-    g = { id, gift: c[0], model: m[0], backdrop: b[0], symbol, ci, mi, li,
-      rare: m[1] / 10, brare: c[3][li][1] / 10, srare: null, mult: mult(ci, mi, li), price: priceOf(ci, mi, li),
-      c1: b[1], c2: b[2], cp: b[3], ct: b[4],
-      img: `${CDN}/models/${enc(c[0])}/png/${enc(m[0])}.png`, anim: `${CDN}/models/${enc(c[0])}/lottie/${enc(m[0])}.json`,
-      sym: `${CDN}/patterns/${enc(c[0])}/png/${enc(symbol)}.png` };
+    const ci = p[0], n = enc(cols[ci][0]);
+    g = { id, gift: cols[ci][0], ci, price: priceOf(ci),
+      img: `${CDN}/models/${n}/png/Original.png`, anim: `${CDN}/models/${n}/lottie/Original.json` };
     cache.set(id, g);
     return g;
   }
-  const idOf = (k) => {                                    // порядковый номер сочетания -> номер подарка
-    let lo = 0, hi = cols.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (base[mid] <= k) lo = mid; else hi = mid - 1; }
-    const nb = cols[lo][3].length, r = k - base[lo];
-    return `c${lo}.${Math.floor(r / nb)}.${r % nb}`;
-  };
-
-  // все подарки по цене: цена и номер упакованы в одно число, сортирует сам браузер (быстро даже для 500 тысяч)
-  let keys = null;
-  const SH = 1e6;
-  function sorted() {
-    if (keys) return keys;
-    keys = new Float64Array(N);
-    let k = 0;
-    cols.forEach((c, ci) => { for (let mi = 0; mi < c[2].length; mi++) for (let li = 0; li < c[3].length; li++, k++) keys[k] = priceOf(ci, mi, li) * SH + k; });
-    keys.sort();
-    return keys;
+  const idOf = (ci) => `c${ci}.0.0`;
+  // модель и фон конкретного NFT со склада (видит только админ)
+  function traits(id) {
+    const p = parse(id); if (!p) return null;
+    const c = cols[p[0]];
+    return { model: c[2][p[1]][0], backdrop: bds[c[3][p[2]][0]][0] };
   }
-  const keyPrice = (x) => Math.floor(x / SH), keyIdx = (x) => x % SH;
+
+  // коллекции по возрастанию цены, при равной цене по номеру (тот же порядок в server/catalog.py)
+  let order = null;
+  function sorted() {
+    if (!order) order = cols.map((_, ci) => get(idOf(ci))).sort((a, b) => a.price - b.price || a.ci - b.ci);
+    return order;
+  }
   // самый дорогой подарок не дороже суммы
   function best(value) {
-    const K = sorted(); let lo = 0, hi = K.length - 1, ans = -1;
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (keyPrice(K[mid]) <= value) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
-    return ans < 0 ? null : get(idOf(keyIdx(K[ans])));
+    let ans = null;
+    for (const g of sorted()) { if (g.price > value) break; ans = g; }
+    return ans;
   }
   // подарок дороже min, ближайший по цене к want
   function near(want, min) {
-    const K = sorted(); let lo = 0, hi = K.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (keyPrice(K[mid]) < want) lo = mid + 1; else hi = mid; }
-    for (let d = 0; d < K.length; d++) {
-      for (const i of [lo + d, lo - d - 1]) if (i >= 0 && i < K.length && keyPrice(K[i]) > min) return get(idOf(keyIdx(K[i])));
-    }
-    return null;
+    let ans = null;
+    for (const g of sorted()) if (g.price > min && (!ans || Math.abs(g.price - want) < Math.abs(ans.price - want))) ans = g;
+    return ans;
   }
-  // поиск: цена от lo до hi, слова ищутся в названии, модели и фоне
-  function search({ q = "", lo = 0, hi = Infinity, dir = 1, limit = 120, uniq = false } = {}) {
-    const K = sorted(), words = q.toLowerCase().split(/\s+/).filter(Boolean), out = [];
-    // uniq: один подарок одной модели и цены вместо дюжины одинаковых карточек разных фонов
-    const seen = uniq ? new Set() : null;
-    let total = 0;
-    const colOk = words.map((w) => cols.map((c) => c[0].toLowerCase().includes(w)));
-    const modOk = words.map((w) => cols.map((c) => c[2].map((m) => m[0].toLowerCase().includes(w))));
-    const bdOk = words.map((w) => bds.map((b) => b[0].toLowerCase().includes(w)));
-    const start = dir > 0 ? 0 : K.length - 1, step = dir > 0 ? 1 : -1;
-    for (let i = start; i >= 0 && i < K.length; i += step) {
-      const p = keyPrice(K[i]);
-      if (p < lo || p >= hi) continue;
-      if (words.length) {
-        const id = idOf(keyIdx(K[i])), [ci, mi, li] = parse(id), gi = cols[ci][3][li][0];
-        if (!words.every((w, j) => colOk[j][ci] || modOk[j][ci][mi] || bdOk[j][gi])) continue;
-        total++; if (out.length < limit) out.push(get(id));
-      } else {
-        const id = idOf(keyIdx(K[i]));
-        if (seen) { const k = id.slice(0, id.lastIndexOf(".")) + ":" + p; if (seen.has(k)) continue; seen.add(k); }
-        total++; if (out.length < limit) out.push(get(id));
-      }
-    }
-    return { items: out, total };
+  // поиск: цена от lo до hi, слова ищутся в названии
+  function search({ q = "", lo = 0, hi = Infinity, dir = 1, limit = 120 } = {}) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = sorted().filter((g) => g.price >= lo && g.price < hi && words.every((w) => g.gift.toLowerCase().includes(w)));
+    if (dir < 0) list.reverse();
+    return { items: list.slice(0, limit), total: list.length };
   }
   function setFloors(f) {
     cols.forEach((c, i) => { floors[i] = (f && f[c[0]] > 0) ? f[c[0]] : c[1]; });
-    keys = null;
-    for (const g of cache.values()) g.price = priceOf(g.ci, g.mi, g.li);
+    order = null;
+    for (const g of cache.values()) g.price = priceOf(g.ci);
   }
-  // самый дорогой подарок каждой коллекции (для особого стиля и подборок)
-  const topOf = (ci) => { let bm = 0, bl = 0; cols[ci][2].forEach((_, mi) => cols[ci][3].forEach((__, li) => { if (mult(ci, mi, li) > mult(ci, bm, bl)) { bm = mi; bl = li; } })); return get(`c${ci}.${bm}.${bl}`); };
-  window.Cat = { get, parse, best, near, search, setFloors, topOf, sorted, count: N, cols, bds, baseFloors,
-    idAt: (k) => idOf(k), colByName: Object.fromEntries(cols.map((c, i) => [c[0], i])) };
+  const maxPrice = () => sorted()[cols.length - 1].price;
+  window.Cat = { get, parse, best, near, search, setFloors, sorted, maxPrice, traits, cols, baseFloors };
   window.GIFT_FLOORS = baseFloors;
 })();

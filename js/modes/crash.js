@@ -108,7 +108,7 @@
   // ---------- списки ----------
   function renderHist() {
     $("#crHist").innerHTML = hist.length ? hist.map((x) => `<span class="${x >= 2 ? "hi" : ""}">${xf(x)}</span>`).join("")
-      : `<span class="hint-pill">Прошлые раунды появятся здесь</span>`;
+      : `<span class="hint-pill">Раундов пока нет</span>`;
   }
   function renderPlayers() {
     const row = (name, bet, state, cls, tag, photo) => (name = String(name || "Игрок"), photo = safeUrl(photo), `<div class="row ${cls}"><span class="ava sm ${photo ? "" : "tint"}" style="--h:${(name.length * 47) % 360};${photo ? `background-image:url('${photo}')` : ""}">${photo ? "" : esc(name.charAt(0))}</span>
@@ -121,7 +121,7 @@
   }
   function renderNow(force) {
     const box = $("#crNow");
-    if (!my) { if (force) { box.classList.remove("has"); $("#crNowBody").innerHTML = ""; $("#crNowText").textContent = "Поставьте, пока идёт приём ставок"; } lastNowId = null; return; }
+    if (!my) { if (force) { box.classList.remove("has"); $("#crNowBody").innerHTML = ""; $("#crNowText").textContent = "Вы не сделали ставку"; } lastNowId = null; return; }
     const value = Math.floor(my.bet * (my.cashed || m)), g = A.bestGift(value), id = g ? g.id : "stars";
     box.classList.add("has");
     $("#crNowText").innerHTML = `${my.cashed ? "Забрали" : phase === "end" ? "Сгорело" : "Заберёте сейчас"} <b>${STAR} ${fmt(value)}</b>`;
@@ -265,9 +265,9 @@
     if (phase !== "bet" || my || !v || sending) return;
     const mb = (A.live && A.live.max_bet) || 100000;
     if (v > mb) return A.toast(`Максимальная ставка ${fmt(mb)} звёзд`);
-    if (v < 10) return A.toast("Минимальная ставка в онлайн-краше 10 звёзд");
+    if (v < 10) return A.toast("Минимальная ставка 10 звёзд");
     const auto = Number($("#crashAuto").value) || 0;
-    if (auto >= 1.01 && Math.floor(v * auto) <= v) return A.toast(`Со ставкой ${fmt(v)} автовывод ×${String(auto).replace(".", ",")} не даст прибыли: увеличьте ставку или множитель`);
+    if (auto >= 1.01 && Math.floor(v * auto) <= v) return A.toast(`Автовывод ×${String(auto).replace(".", ",")} не даст прибыли, увеличьте ставку или множитель`);
     sending = true;
     const body = A.stakeBody();
     try {
@@ -276,7 +276,7 @@
       my = { bet: v, cashed: 0 };
       A.busy = true; A.hap.hit();
       renderPlayers(); renderNow(true); setCta();
-    } catch (e) { A.toast(e.status === 409 && e.message !== "gift not yours" ? "Приём ставок закрыт, ждите следующий раунд" : e.message === "auto too high" || e.message === "bad auto" ? "Автовывод от ×1,01 до ×999" : A.moneyErr(e)); }
+    } catch (e) { A.toast(e.status === 409 && e.message !== "gift not yours" ? "Ставки закрыты, дождитесь следующего раунда" : e.message === "auto too high" || e.message === "bad auto" ? "Автовывод от ×1,01 до ×999" : A.moneyErr(e)); }
     finally { sending = false; }
   }
   async function cashOnline() {
@@ -286,7 +286,7 @@
       const r = await A.api("POST", "/api/crash/cashout", {});
       my.cashed = r.cashed;
       onCashed(r.cashed, r.grant, r.held);
-    } catch (e) { A.toast(e.status === 409 ? "Не успели: ракета взорвалась" : "Не получилось забрать, нажмите ещё раз"); }
+    } catch (e) { A.toast(e.status === 409 ? "Не успели, ракета взорвалась" : "Не удалось забрать, нажмите ещё раз"); }
     finally { sending = false; }
   }
   function onCashed(at, grant, held) {
@@ -299,7 +299,7 @@
     cashEntry = { mode: "crash", win: true, bet: my.bet, id: null, mult: at, text: `Краш онлайн, забрано на ${xf(at)}`,
       online: { kind: "crash", round: srv.id, hash: srv.hash } };
     A.log(cashEntry);
-    if (held) A.toast("Крупный выигрыш: придёт после проверки администратором");
+    if (held) A.toast("Выигрыш на проверке, скоро зачислим");
     else A.claimGrant(grant);                                // выигрыш выдаёт сервер
     renderPlayers(); renderNow(true); setCta();
   }
