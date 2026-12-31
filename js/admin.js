@@ -26,7 +26,7 @@
     ["bc", "Рассылка", "phone"], ["nft", "NFT", "presents"], ["pay", "Касса", "money"], ["settings", "Настройки", "wizard"]];
   const duck = (name, cls = "", loop) => `<span class="duck ${cls}" data-duck="${name}"${loop ? " data-loop" : ""}></span>`;
   const H = (text, d) => `<h4 class="adm-h">${d ? duck(d, "sm") : ""}<span>${text}</span></h4>`;
-  const NY = !!A.NY;                                       // новогоднее оформление (core.js: декабрь и до 14 января)
+  const NY = !!A.NY;                                       // новогоднее оформление (core.js: с декабря по февраль)
 
   function build() {
     view = document.createElement("section");

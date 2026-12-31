@@ -282,8 +282,8 @@
       if (visible(el)) playDuck(el, true); else if (el._anim) el._anim.pause();
     });
   }
-  // Новый год: утки с пометкой data-ny меняются на праздничных до 14 января включительно, потом сами возвращаются
-  const NY = (() => { const d = new Date(), m = d.getMonth(); return m === 11 && d.getDate() >= 1 || m === 0 && d.getDate() <= 14; })();
+  // Новый год: утки с пометкой data-ny меняются на праздничных всю зиму, с декабря по февраль, потом сами возвращаются
+  const NY = (() => { const m = new Date().getMonth(); return m === 11 || m < 2; })();
   function initDucks(root = document) {
     all(".duck[data-duck]", root).forEach((el) => setDuck(el, (NY && el.dataset.ny) || el.dataset.duck));
   }
