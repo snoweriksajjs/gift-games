@@ -825,17 +825,26 @@ def api(method, path, uid, body, query):
         limit(uid, "refshare", 10, 3600)
         import profile_card, shutil
         u = user_card(uid)
-        mp4, jpg = profile_card.render_ref({"name": u["name"], "photo": u["photo"]})
+        data, files = {"name": u["name"], "photo": u["photo"]}, None
+        if profile_card.winter():                    # зимой: статичный баннер «Тебе подарок»
+            try:
+                files = (profile_card.render_ref_ny(data),)
+            except Exception as err:
+                print("Зимний баннер не вышел:", err, flush=True)
+        files = files or profile_card.render_ref(data)
         urls = []
-        for src in (mp4, jpg):
+        for src in files:
             name = hashlib.sha256(open(src, "rb").read()).hexdigest()[:20] + os.path.splitext(src)[1]
             dst = os.path.join(MEDIA, name)
             if not os.path.exists(dst):
                 shutil.copyfile(src, dst)
             urls.append(f"{PUBLIC}/media/{name}")
         link = f"https://t.me/{BOT_NAME}?start=ref_{uid}"
-        result = {"type": "mpeg4_gif", "id": f"r{uid}x{now}", "mpeg4_url": urls[0], "thumbnail_url": urls[1],
-                  "thumbnail_mime_type": "image/jpeg", "mpeg4_width": profile_card.W, "mpeg4_height": profile_card.H,
+        media = ({"type": "photo", "photo_url": urls[0], "thumbnail_url": urls[0], "photo_width": profile_card.W, "photo_height": profile_card.H}
+                 if len(urls) == 1 else
+                 {"type": "mpeg4_gif", "mpeg4_url": urls[0], "thumbnail_url": urls[1],
+                  "thumbnail_mime_type": "image/jpeg", "mpeg4_width": profile_card.W, "mpeg4_height": profile_card.H})
+        result = {**media, "id": f"r{uid}x{now}",
                   "caption": REF_CAPTION, "parse_mode": "HTML",
                   "reply_markup": {"inline_keyboard": [[{"text": "🎁 Забрать бесплатно", "url": link}]]}}
         r = tg_call("savePreparedInlineMessage", user_id=uid, result=result, allow_user_chats=True, allow_group_chats=True,

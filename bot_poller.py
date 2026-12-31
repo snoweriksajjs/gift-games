@@ -100,7 +100,7 @@ def call_file(method, field, path, **params):
         v = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list, bool)) else str(v)
         parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
     with open(path, "rb") as f:
-        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{os.path.basename(path)}"\r\nContent-Type: video/mp4\r\n\r\n'.encode() + f.read() + b"\r\n")
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{os.path.basename(path)}"\r\nContent-Type: {"image/jpeg" if path.endswith(".jpg") else "video/mp4"}\r\n\r\n'.encode() + f.read() + b"\r\n")
     parts.append(f"--{b}--\r\n".encode())
     req = urllib.request.Request(API + method, data=b"".join(parts), headers={"Content-Type": f"multipart/form-data; boundary={b}"})
     with urllib.request.urlopen(req, timeout=120) as r:
@@ -310,6 +310,19 @@ def send_invite(chat, uid, tg_user):
     try:
         call("sendChatAction", chat_id=chat, action="upload_video")
         import profile_card
+        if profile_card.winter():                    # зимой: статичный баннер «Тебе подарок»
+            try:
+                key = "refny1:" + profile_card._key(data)
+                if key in state["cards"]:
+                    tg("sendPhoto", chat_id=chat, photo=state["cards"][key], caption=ref_caption(), parse_mode="HTML", reply_markup=kb)
+                else:
+                    m = tg("sendPhoto", file=("photo", profile_card.render_ref_ny(data)), chat_id=chat, caption=ref_caption(), parse_mode="HTML", reply_markup=kb)
+                    if m.get("photo"):
+                        state["cards"][key] = m["photo"][-1]["file_id"]
+                        save_state()
+                return
+            except Exception as err:
+                print("Зимний баннер не вышел:", err, flush=True)
         key = "ref:" + profile_card._key(data)
         if key in state["cards"]:
             tg("sendAnimation", chat_id=chat, animation=state["cards"][key], caption=ref_caption(), parse_mode="HTML", reply_markup=kb)

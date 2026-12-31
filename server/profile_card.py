@@ -7,7 +7,7 @@
     from profile_card import render
     path = render({...})      # путь к mp4, одинаковые данные берутся из кэша
 """
-import hashlib, io, json, math, os, re, subprocess, tempfile, urllib.request
+import datetime, hashlib, io, json, math, os, re, subprocess, tempfile, urllib.request
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -256,6 +256,53 @@ def render(d):
     for f in os.listdir(tmp):
         os.remove(os.path.join(tmp, f))
     os.rmdir(tmp)
+    return out
+
+
+def winter():
+    """Новогоднее оформление: с декабря по февраль, как NY в js/core.js."""
+    return datetime.date.today().month in (12, 1, 2)
+
+
+def render_ref_ny(d):
+    """Зимний реферальный баннер: сцена «Тебе подарок» (img/winter/card-ref.jpg), сверху аватарка и имя.
+    d: name, photo. Возвращает путь к jpg."""
+    out = os.path.join(CACHE, f"refny_{_key({'v': 1, **d})}.jpg")
+    if os.path.exists(out) and os.path.getsize(out) > 0:
+        return out
+    im = _fetch(SITE + "img/winter/card-ref.jpg").resize((W, H), Image.LANCZOS)
+    txt = Image.new("RGBA", (W, H))
+    td = ImageDraw.Draw(txt)
+    name = " ".join((d.get("name") or "Друг").split()) or "Друг"
+    nf = _font("Bold", 34)
+    if td.textlength(name, font=nf) > 330:
+        while name and td.textlength(name + "…", font=nf) > 330:
+            name = name[:-1]
+        name = name.rstrip() + "…"
+    ring = _circle(Image.new("RGBA", (92, 92), (250, 238, 214, 255)), 92)
+    try:
+        av = _circle(_fetch(d["photo"]), 80) if d.get("photo") else None
+    except Exception:
+        av = None
+    if av is None:
+        av = _circle(Image.new("RGBA", (80, 80), (74, 140, 240, 255)), 80)
+        ImageDraw.Draw(av).text((40, 41), name[:1].upper(), font=_font("SemiBold", 40), fill=(255, 255, 255), anchor="mm")
+    ring.alpha_composite(av, (6, 6))
+    txt.alpha_composite(ring, (54, 100))
+    td.text((164, 131), name, font=nf, fill=(255, 255, 255), anchor="lm")
+    td.text((164, 169), "зовёт тебя", font=_font("Medium", 27), fill=(205, 217, 240), anchor="lm")
+    hf = _font("Bold", 100)
+    td.text((52, 278), "Тебе", font=hf, fill=(255, 255, 255), anchor="lm")
+    td.text((52, 384), "подарок", font=hf, fill=(255, 255, 255), anchor="lm")
+    td.text((56, 482), "Забери бесплатно", font=_font("SemiBold", 34), fill=(255, 214, 40), anchor="lm")
+    word = _fetch(SITE + "img/logo-word.png")
+    txt.alpha_composite(word.resize((int(word.width * 30 / word.height), 30), Image.LANCZOS), (56, 590))
+    shadow = Image.new("RGBA", (W, H), (0, 4, 16, 255))
+    shadow.putalpha(txt.getchannel("A").filter(ImageFilter.GaussianBlur(7)).point(lambda a: int(a * .55)))
+    im.alpha_composite(shadow)
+    im.alpha_composite(txt)
+    im.convert("RGB").save(out + ".part", "JPEG", quality=92)
+    os.replace(out + ".part", out)
     return out
 
 

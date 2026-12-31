@@ -700,7 +700,10 @@
     const text = `Выиграл ${g.gift} за ${fmt(g.price)} звёзд`;
     hap.soft();
     if (inTg && tg.shareToStory) {
-      try { tg.shareToStory(Number(g.id.slice(1)) < 75 ? `${SITE}/share/${g.id}.jpg` : `${SITE}/img/logo-banner.jpg`, { text: `${text}\n${link}`, widget_link: { url: link, name: "Играть" } }); return; } catch {}
+      // зимой: ролик «подарок вылетает из коробки», свой для каждой коллекции
+      const slug = g.gift.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, "-");
+      const media = NY ? `${SITE}/share/ny/${slug}.mp4` : Number(g.id.slice(1)) < 75 ? `${SITE}/share/${g.id}.jpg` : `${SITE}/img/logo-banner.jpg`;
+      try { tg.shareToStory(media, { text: `${text}\n${link}`, widget_link: { url: link, name: "Играть" } }); return; } catch {}
     }
     if (navigator.share) navigator.share({ text, url: link }).catch(() => {});
     else if (navigator.clipboard) navigator.clipboard.writeText(`${text} ${link}`).then(() => toast("Текст и ссылка скопированы"), () => toast("Сторис доступны в Telegram"));

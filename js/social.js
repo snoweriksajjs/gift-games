@@ -732,7 +732,7 @@
           ${row("Отправить в Telegram", null, 'data-act="tg"')}
           ${row("Отправить в чат DuckChance", null, 'data-act="app"')}
           ${row("Скопировать ссылку", null, 'data-act="copy"')}
-        </section><p class="pn-note">В Telegram придёт такая же карточка с кнопкой</p>`;
+        </section><p class="pn-note">В Telegram придёт карточка с кнопкой</p>`;
       el.onclick = (e) => {
         const b = e.target.closest("[data-act]"); if (!b) return;
         if (b.dataset.act === "copy") copy(link, "Ссылка скопирована");
@@ -752,7 +752,39 @@
   }
 
   // карточка-приглашение для Telegram: рисуем на canvas, бот отправляет её как фото с кнопкой
+  // зимой: сцена с деревянной табличкой, название пишем краской по доскам
+  async function drawInviteNy(c) {
+    const ch = c.kind === "channel", bg = await loadImg(`img/winter/card-${ch ? "channel" : "chat"}.jpg?v=1`);
+    const W = 1200, H = 675, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const x = cv.getContext("2d"), l = safeLook(c.look), h = hue(c.id + 7), F = "-apple-system, system-ui, sans-serif";
+    x.drawImage(bg, 0, 0, W, H);
+    const P = ch ? [286, 349, 422, 496] : [297, 361, 434, 508], cx = 118, cy = (P[1] + P[2]) / 2, r = 56, L = 200, maxW = 326;   // середины четырёх досок
+    x.save(); x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 14; x.shadowOffsetY = 4; x.fillStyle = "#faeed6"; x.beginPath(); x.arc(cx, cy, r + 6, 0, Math.PI * 2); x.fill(); x.restore();
+    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.clip(); x.fillStyle = `hsl(${h},48%,46%)`; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+    let drew = false;
+    if (photoOk(c.photo)) try { x.drawImage(await loadImg(c.photo, true), cx - r, cy - r, r * 2, r * 2); drew = true; } catch {}
+    if (!drew) { x.fillStyle = "#fff"; x.font = `600 58px ${F}`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText([...c.title.trim()][0].toUpperCase(), cx, cy + 3); }
+    x.restore();
+    const g = l && l.gift && byId[l.gift];
+    if (g) try { x.drawImage(await loadImg(g.img, true), cx + 16, cy + 12, 58, 58); } catch {}
+    x.textBaseline = "middle"; x.shadowColor = "rgba(14,7,3,.75)"; x.shadowBlur = 3; x.shadowOffsetY = 2;
+    const cut = (s, w) => { if (x.measureText(s).width <= w) return s; let a = [...s]; while (a.length && x.measureText(a.join("") + "…").width > w) a.pop(); return a.join("").trimEnd() + "…"; };
+    const paint = (s, px, py, font, color, w, align = "left") => { x.font = `${font} ${F}`; x.fillStyle = color; x.textAlign = align; x.globalAlpha = .94; x.fillText(cut(s, w), px, py); x.globalAlpha = 1; };
+    paint(`${kindName(c)} · ${members(c)}`, 290, P[0], "600 25px", "#e8cda0", 360, "center");
+    // название: одной строкой, если влезает, иначе две доски
+    const words = c.title.trim().split(/\s+/), wide = (s, z) => { x.font = `700 ${z}px ${F}`; return x.measureText(s).width <= maxW; };
+    let lines = null, size = 46;
+    if (wide(words.join(" "), 40) && (c.about || words.length < 2)) { while (!wide(words.join(" "), size)) size -= 2; lines = [words.join(" ")]; }
+    else for (size = 46; size >= 30 && !lines; size -= 2) for (let i = 1; i < words.length; i++) if (wide(words.slice(0, i).join(" "), size) && wide(words.slice(i).join(" "), size)) { lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")]; size += 2; break; }
+    if (!lines) { size = 32; let i = 1; while (i < words.length && wide(words.slice(0, i + 1).join(" "), size)) i++; lines = [words.slice(0, i).join(" "), words.slice(i).join(" ")].filter(Boolean); }
+    if (lines.length === 1 && c.about) { paint(lines[0], L, P[1], `700 ${size}px`, "#faecce", maxW); paint(c.about.replace(/\s+/g, " "), L, P[2], "500 25px", "#e8cda0", maxW); }
+    else if (lines.length === 1) paint(lines[0], L, P[1], `700 ${size}px`, "#faecce", maxW);
+    else lines.forEach((s, i) => paint(s, L, P[1 + i], `700 ${size}px`, "#faecce", maxW));
+    paint(ch ? "Свежие новости" : "Заходи греться", 290, P[3], "700 32px", "#ffce34", 380, "center");
+    return cv.toDataURL("image/jpeg", 0.9);
+  }
   async function drawInvite(c) {
+    if (A.NY) try { return await drawInviteNy(c); } catch {}
     const W = 1200, H = 675, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const x = cv.getContext("2d"), l = safeLook(c.look), h = hue(c.id + 7);
     const c1 = l ? l.c1 : `hsl(${h},62%,62%)`, c2 = l ? l.c2 : `hsl(${h},58%,44%)`, cp = l ? l.cp : `hsl(${h},60%,30%)`;
