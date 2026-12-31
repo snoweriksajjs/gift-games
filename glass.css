@@ -54,7 +54,8 @@ body:has(#pageProfile.on) .winter-snow { z-index: -1; }
 #pageProfile .tgp-c > .pr-ava > .ava { width: 96px; height: 96px; font-size: 36px; box-shadow: none; }
 #pageProfile .tgp-c > .pr-ava:not(.st-ring) { background: rgba(255, 255, 255, .22); padding: 1.5px; }
 #pageProfile .tgp-c > .pr-ava { box-shadow: 0 0 36px -6px rgba(255, 255, 255, .28); }
-#pageProfile .pr-frame { width: 152px; height: 165px; }   /* крылья под аватарку 96px */
+#pageProfile .pr-frame { width: 152px; height: 165px; }
+#pageProfile .pr-frame.fr-wreath { width: 172px; height: 184px; }   /* крылья под аватарку 96px */
 #pageProfile .tgp-name { font-size: 26px; line-height: 32px; }
 #pageProfile .tgp-pill { font-size: 13px; }
 #pageProfile .tgp-bal { position: relative; margin-top: 14px; height: 44px; padding: 0 18px; gap: 6px; border-radius: 22px; font-size: 15px;

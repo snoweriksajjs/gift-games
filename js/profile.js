@@ -52,12 +52,13 @@
   };
   const FRAMES = {
     wings: { name: "Золотые крылья", src: "img/frame-wings.png" },
+    wreath: { name: "Новогодний венок", src: "img/frame-wreath.webp?v=1" },
   };
   A.FRAMES = FRAMES;
   A.profileAva = (u, avaHtml) => {
     const frame = FRAMES[u.frame];
     return `<button class="pr-ava ${A.storyRing(u)} ${frame ? "framed" : ""}" data-stories="${u.id}" aria-label="Истории">
-      ${avaHtml}${frame ? `<img class="pr-frame" src="${frame.src}" alt="">` : ""}${A.orbitHtml(u.orbit)}</button>`;
+      ${avaHtml}${frame ? `<img class="pr-frame fr-${u.frame}" src="${frame.src}" alt="">` : ""}${A.orbitHtml(u.orbit)}</button>`;
   };
 
   // ---------- музыка: плеер внутри приложения (как в Telegram) ----------
@@ -621,10 +622,14 @@
 
   // ---------- свой профиль на вкладке «Профиль» ----------
   let meCard = null, meAt = 0;
+  // последняя карточка хранится на телефоне: при входе сразу видны своя рамка и ник, без мигания
+  const KEEP = "dc_me";
+  const keep = (c) => { try { localStorage.setItem(KEEP, JSON.stringify(c)); } catch {} };
+  const kept = (id) => { try { const c = JSON.parse(localStorage.getItem(KEEP)); return c && c.id === id ? c : null; } catch { return null; } };
   async function loadMe(force) {
     if (!A.api || !A.apiReady || !A.apiReady() || !A.myId) return null;
     if (!force && meCard && Date.now() - meAt < 20000) return meCard;
-    try { meCard = await A.api("GET", `/api/user/${A.myId}`); meAt = Date.now(); } catch {}
+    try { meCard = await A.api("GET", `/api/user/${A.myId}`); meAt = Date.now(); keep(meCard); } catch {}
     return meCard;
   }
   let myTab = "gifts";
@@ -647,7 +652,8 @@
   }
   // пока сервер не ответил, рисуем профиль по данным с телефона (без старой шапки)
   function localCard() {
-    const tu = A.user || {};
+    const tu = A.user || {}, last = kept(A.myId || tu.id || 0);
+    if (last) return { ...last, seen: Date.now() / 1000, balance: A.state().balance };
     return { id: A.myId || tu.id || 0, name: [tu.first_name, tu.last_name].filter(Boolean).join(" ") || "Гость", handle: "", tags: [],
       seen: Date.now() / 1000, balance: A.state().balance, gifts: [], verified: false, views: 0, since: 0, story: 0 };
   }

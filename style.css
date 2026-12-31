@@ -1370,6 +1370,7 @@ h1 .vcheck, h2 .vcheck { width: 22px; height: 22px; vertical-align: -4px; }
 .tgp-c > .pr-ava { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); z-index: 2; padding: 3px; background: rgba(255, 255, 255, .3); }
 .tgp-c > .pr-ava.st-ring { background: conic-gradient(from 210deg, #ffd84d, #ff8a3d, #ff4d8d, #8a5cff, #3fa9ff, #ffd84d); }
 .tgp-c > .pr-ava > .ava { width: 60px; height: 60px; font-size: 24px; box-shadow: 0 0 0 2px #17151a; }
+.pr-frame.fr-wreath { width: 136px; height: 145px; transform: translate(-50%, -46.8%); filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .4)); }
 .pr-frame { position: absolute; left: 50%; top: 50%; width: 120px; height: 130px; max-width: none; transform: translate(-50%, -52%); z-index: 3; pointer-events: none; filter: drop-shadow(0 0 6px rgba(255, 180, 40, .45)); }
 .pr-ava .orbit { position: absolute; left: 50%; top: 50%; inset: auto; width: 0; height: 0; z-index: 4; pointer-events: none; }
 .pr-ava .orb { position: absolute; width: 40px; height: 40px; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%;

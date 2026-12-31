@@ -9,9 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" href="style.css?v=68" />
-  <link rel="stylesheet" href="glass.css?v=12" />
-  <link rel="stylesheet" href="winter.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=69" />
+  <link rel="stylesheet" href="glass.css?v=13" />
+  <link rel="stylesheet" href="winter.css?v=4" />
   <script>/* ny: новогоднее оформление, те же даты, что NY в js/core.js */ (() => { const d = new Date(), m = d.getMonth(); if (m === 11 || m === 0 && d.getDate() <= 14) document.documentElement.classList.add("ny"); })();</script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js"></script>
@@ -46,7 +46,7 @@
     <!-- ===== Игры ===== -->
     <main class="page on" id="pageUp">
       <header class="bar">
-        <h1 class="logo bar-logo" aria-label="DuckChance"><img class="logo-mark" src="img/logo-winter.png" alt=""><i class="logo-word"></i></h1>
+        <h1 class="logo bar-logo" aria-label="DuckChance"><img class="logo-mark" src="img/logo-mark.png?v=51" alt=""><i class="logo-word"></i></h1>
         <div class="bar-right">
           <button class="stars-pill" data-deposit aria-label="Пополнить баланс">
             <svg class="star"><use href="#star" /></svg><b data-balance>0</b><span class="plus" aria-hidden="true">+</span>
@@ -222,7 +222,7 @@
     <!-- ===== Профиль ===== -->
     <main class="page" id="pageProfile" hidden>
       <!-- ny: живая сцена за шапкой профиля -->
-      <div class="ny-scene" id="nyScene" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1" data-src="img/winter/scene.mp4?v=1" data-poster="img/winter/scene.webp?v=1"></video><img class="ny-wreath" alt="" data-src="img/winter/wreath.webp"></div>
+      <div class="ny-scene" id="nyScene" aria-hidden="true"><video muted loop playsinline preload="none" tabindex="-1" data-src="img/winter/scene.mp4?v=1" data-poster="img/winter/scene.webp?v=1"></video></div>
       <button class="ny-duck" id="nyDuck" aria-label="Утка"></button>
       <section class="pf-banner" id="pfBanner">
         <div class="ava xl" data-ava>Г</div>
@@ -541,7 +541,7 @@
   <script src="js/modes/crash.js?v=52"></script>
   <script src="js/modes/egg.js?v=51"></script>
   <script src="js/social.js?v=55"></script>
-  <script src="js/profile.js?v=61"></script>
+  <script src="js/profile.js?v=62"></script>
   <script src="js/admin.js?v=57"></script>
   <script src="winter.js?v=2"></script>
   <script>App.start();</script>
