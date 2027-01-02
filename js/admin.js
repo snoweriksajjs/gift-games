@@ -23,7 +23,11 @@
   let view = null, tab = "home", stackEl = null;
   // утки-стикеры на вкладках, в заголовках и плитках цифр (как в самом приложении)
   const TABS = [["home", "Обзор", "chart"], ["users", "Игроки", "user"], ["promos", "Промокоды", "star"], ["tasks", "Задания", "calendar"],
-    ["bc", "Рассылка", "phone"], ["nft", "NFT", "presents"], ["pay", "Касса", "money"], ["settings", "Настройки", "wizard"]];
+    ["bc", "Рассылка", "phone"], ["nft", "NFT", "presents"], ["pay", "Касса", "money"], ["team", "Команда", "hug"], ["settings", "Настройки", "wizard"]];
+  // вкладки по правам: владельцу все, остальным то, что он открыл
+  const TAB_RIGHT = { home: "any", users: "any", promos: "money", tasks: "content", bc: "content" };
+  const can = (r) => r === "any" || (A.rights || []).includes(r);
+  const RIGHTS = { players: ["Игроки", "бан, галочка, сообщения"], money: ["Деньги", "баланс, подарки, промокоды, партнёры"], content: ["Контент", "задания и рассылка"] };
   const duck = (name, cls = "", loop) => `<span class="duck ${cls}" data-duck="${name}"${loop ? " data-loop" : ""}></span>`;
   const H = (text, d) => `<h4 class="adm-h">${d ? duck(d, "sm") : ""}<span>${text}</span></h4>`;
   const NY = !!A.NY;                                       // новогоднее оформление (core.js: с декабря по февраль)
@@ -33,7 +37,7 @@
     view.className = "adm-view";
     view.hidden = true;
     view.innerHTML = `<header class="adm-head"><button class="adm-x" data-a="close"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8"/></svg>Назад</button><b class="adm-title">${duck(NY ? "santa" : "cool", "", true)}Админка</b><button class="adm-x" data-a="refresh">Обновить</button></header>
-      <nav class="adm-tabs">${TABS.map(([k, v, d]) => `<button data-tab="${k}">${duck(d)}<span>${v}</span></button>`).join("")}</nav>
+      <nav class="adm-tabs">${TABS.filter(([k]) => can(TAB_RIGHT[k] || "owner")).map(([k, v, d]) => `<button data-tab="${k}">${duck(d)}<span>${v}</span></button>`).join("")}</nav>
       <div class="adm-body" id="admBody"></div>`;
     document.body.appendChild(view);
     A.initDucks(view);
@@ -70,15 +74,16 @@
   const body = () => $("#admBody");
   function loading() { body().innerHTML = `<div class="adm-load"><span class="spin"></span></div>`; }
   function render() {
+    body().onchange = body().oninput = body().onkeydown = null;
     all(".adm-tabs [data-tab]", view).forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-    ({ home, users, promos, tasks, bc, nft, pay, settings })[tab]();
+    ({ home, users, promos, tasks, bc, nft, pay, team, settings })[tab]();
   }
 
   // ---------- обзор ----------
   async function home() {
     loading();
     let d, held = [];
-    try { d = await api("GET", "/api/admin/stats"); held = (await api("GET", "/api/admin/held")).held || []; } catch (e) { return fail(e); }
+    try { d = await api("GET", "/api/admin/stats"); if (can("money")) held = (await api("GET", "/api/admin/held")).held || []; } catch (e) { return fail(e); }
     const k = (v, l, accent, d) => `<div class="adm-kpi ${accent || ""}">${d ? duck(d) : ""}<b>${v}</b><span>${l}</span></div>`;
     const hour = new Date().getHours();
     const hello = NY ? "С наступающим Новым годом!" : hour < 6 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
@@ -145,19 +150,33 @@
         <div class="adm-kpi ${u.rtp ? "gold" : ""}"><b>${Math.round(u.rtp_base * 100)}%</b><span>RTP по настройке${u.rtp ? " (свой)" : ""}</span></div>
         <div class="adm-kpi ${u.wagered && u.won / u.wagered > u.rtp_base ? "bad" : "ok"}"><b>${u.wagered ? factRtp(u) : "—"}</b><span>фактический RTP</span></div></div>
       <p class="adm-note">Фактический RTP: выиграно ${STAR}${fmt(u.won)} из поставленных ${STAR}${fmt(u.wagered)}. На коротком отрезке он сильно скачет, к настройке приближается после сотен игр.</p>
-      ${H("Баланс", "money")}
+      ${can("owner") && !u.rights.includes("owner") ? `${H("Админка", "cool")}<section class="list">${Object.keys(RIGHTS).map((r) => `<label class="row pn-row adm-nft"><span class="grow"><b>${RIGHTS[r][0]}</b><i>${RIGHTS[r][1]}</i></span><input type="checkbox" class="sw" data-right="${r}" ${u.rights.includes(r) ? "checked" : ""}></label>`).join("")}</section>` : ""}
+      ${can("money") ? `${H("Партнёр", "moneyface")}<section class="list"><label class="row pn-row adm-nft"><span class="grow"><b>Тестовый баланс</b><i>свой баланс для видео</i></span><input type="checkbox" class="sw" data-partner ${u.partner ? "checked" : ""}></label></section>` : ""}
+      ${!can("money") ? "" : `${H("Баланс", "money")}
       <section class="list adm-form"><div class="adm-row2"><input id="auAmount" type="number" inputmode="numeric" placeholder="Сумма"><input id="auWager" type="number" inputmode="decimal" placeholder="Отыгрыш ×"></div>
         <input id="auNote" placeholder="Подпись для игрока, например «Бонус от админа»">
         <div class="adm-btns"><button data-act="add">Начислить</button><button data-act="sub">Списать</button><button data-act="set">Установить</button></div></section>
       ${H("Выдать подарок", "gift")}
       <section class="list adm-form">${giftPicker("auGift")}<div class="adm-btns"><button data-act="gift">Выдать подарок</button></div></section>
-      <p class="adm-note">Изменения дойдут до игрока при следующем заходе в приложение, каждое ровно один раз.</p>
-      ${H("Сообщение от бота", "phone")}
-      <section class="list adm-form"><textarea id="auMsg" rows="3" placeholder="Текст, можно с HTML-разметкой"></textarea><div class="adm-btns"><button data-act="msg">Отправить</button></div></section>
+      <p class="adm-note">Изменения дойдут до игрока при следующем заходе в приложение, каждое ровно один раз.</p>`}
+      ${!can("players") ? "" : `${H("Сообщение от бота", "phone")}
+      <section class="list adm-form"><textarea id="auMsg" rows="3" placeholder="Текст, можно с HTML-разметкой"></textarea><div class="adm-btns"><button data-act="msg">Отправить</button></div></section>`}
       ${gifts.length ? `${H("Подарки", "gift")}<div class="adm-gifts">${gifts.map((g) => `<span class="adm-gift">${A.pic(byId[g])}</span>`).join("")}</div>` : ""}
       ${u.grants.length ? `${H("Выдачи", "bag")}<section class="list">${u.grants.map((g) => `<div class="row adm-line"><span class="grow">${g.kind === "gift" && byId[g.gift] ? esc(byId[g.gift].gift) : g.kind === "set" ? "Баланс = " + fmt(g.amount) : (g.amount > 0 ? "+" : "") + fmt(g.amount)}${g.wager ? ` · ×${g.wager}` : ""}</span><span class="hint">${g.hold ? "на проверке" : g.claimed ? "получено" : "ждёт"}</span></div>`).join("")}</section>` : ""}
-      <section class="list"><button class="row pn-row" data-act="verify">${u.verified ? "Снять галочку" : "Выдать галочку"}</button></section>
-      <section class="list"><button class="row pn-row ${u.banned ? "" : "danger"}" data-act="ban">${u.banned ? "Разблокировать" : "Заблокировать игрока"}</button></section>`;
+      ${!can("players") ? "" : `<section class="list"><button class="row pn-row" data-act="verify">${u.verified ? "Снять галочку" : "Выдать галочку"}</button></section>
+      <section class="list"><button class="row pn-row ${u.banned ? "" : "danger"}" data-act="ban">${u.banned ? "Разблокировать" : "Заблокировать игрока"}</button></section>`}`;
+    body().onchange = async (e) => {
+      const r = e.target.closest("[data-right]"), pt = e.target.closest("[data-partner]");
+      if (!r && !pt) return;
+      try {
+        if (pt) { await api("POST", `/api/admin/user/${id}/partner`, { on: pt.checked }); toast(pt.checked ? "Тестовый баланс выдан" : "Тестовый баланс забран"); }
+        else {
+          const list = [...all("[data-right]", body())].filter((x) => x.checked).map((x) => x.dataset.right);
+          await api("POST", `/api/admin/user/${id}/rights`, { rights: list }); toast(list.length ? "Права сохранены" : "Доступ закрыт");
+        }
+        hap.win();
+      } catch (er) { e.target.checked = !e.target.checked; fail(er); }
+    };
     body().onclick = async (e) => {
       const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard && navigator.clipboard.writeText(c.dataset.copy); return toast("ID скопирован"); }
       const b = e.target.closest("[data-act]"); if (!b) return;
@@ -485,6 +504,31 @@
   async function pay() {
     loading();
     try { payPaint(await api("GET", "/api/pay/admin")); } catch (e) { fail(e); }
+  }
+
+  // ---------- команда: группа поддержки, админы, партнёры ----------
+  async function team() {
+    loading();
+    let d;
+    try { d = await api("GET", "/api/admin/staff"); } catch (e) { return fail(e); }
+    const s = d.support;
+    const person = (u, text) => `<button class="row adm-user" data-uid="${u.id}"><span class="ava sm2 tint" style="--h:${(u.id * 47) % 360};${u.photo ? `background-image:url('${esc(u.photo)}')` : ""}">${u.photo ? "" : esc(u.name.charAt(0))}</span><span class="grow"><b>${esc(u.name)}</b><span>${text}</span></span></button>`;
+    const empty = (t) => `<div class="row pn-row"><span class="grow">${t}</span></div>`;
+    body().innerHTML = `${H("Поддержка", "phone")}
+      ${!s ? `<section class="list">${empty("Бот выключен")}</section>` : s.group ? `<div class="adm-grid"><div class="adm-kpi ${s.wait ? "gold" : "ok"}">${duck("think")}<b>${fmt(s.wait)}</b><span>ждут ответа</span></div><div class="adm-kpi">${duck("lol")}<b>${fmt(s.open)}</b><span>открыто</span></div></div>
+        <section class="list"><div class="row pn-row"><span class="grow">Группа</span><b>${esc(s.group)}</b></div></section>`
+      : `<section class="list adm-sup"><p><b>Каждый игрок — отдельная тема в группе.</b> Ответ в теме сразу уходит игроку. Создайте группу, включите в ней «Темы» и добавьте бота.</p>
+        <div class="adm-btns"><button class="main" data-act="addgroup">Добавить бота в группу</button></div></section>`}
+      ${H(`Админы · ${d.staff.length}`, "cool")}<section class="list">${d.staff.map((u) => person(u, u.rights.length ? u.rights.map((r) => RIGHTS[r][0]).join(", ") : "заблокирован")).join("") || empty("Пока только вы")}</section>
+      ${H(`Партнёры · ${d.partners.length}`, "moneyface")}<section class="list">${d.partners.map((u) => person(u, `баланс ${STAR}${fmt(u.demo)}`)).join("") || empty("Пока никого")}</section>
+      <div class="adm-btns"><button data-act="pick">Выбрать игрока</button></div>
+      <p class="adm-note">Права и тестовый баланс выдаются в карточке игрока. Он должен хотя бы раз открыть приложение.</p>`;
+    body().onclick = (e) => {
+      const r = e.target.closest("[data-uid]"); if (r) return userCard(Number(r.dataset.uid));
+      const a = e.target.closest("[data-act]"); if (!a) return;
+      if (a.dataset.act === "pick") { tab = "users"; return render(); }
+      if (a.dataset.act === "addgroup" && s.add) { if (A.tg && A.tg.openTelegramLink) A.tg.openTelegramLink(s.add); else window.open(s.add, "_blank"); }
+    };
   }
 
   // ---------- настройки ----------

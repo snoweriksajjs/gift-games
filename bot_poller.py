@@ -6,7 +6,8 @@ Telegram ждёт ответ на pre_checkout_query не дольше 10 сек
 Токен в код не вписывается, он берётся из переменной окружения.
 
 Меню: «Играть» открывает приложение, «Поддержка» принимает вопрос и пересылает его админам
-(админ отвечает ответом на пересланное сообщение, бот возвращает ответ игроку), «Профиль» присылает
+(админ отвечает ответом на пересланное сообщение, бот возвращает ответ игроку). Если подключена группа с темами,
+вопросы идут туда: у каждого игрока своя тема, команда отвечает прямо в ней. «Профиль» присылает
 анимированный баннер: обложка, рамка, баланс и лучшие подарки (рисует server/profile_card.py).
 
 Премиум-эмодзи с утками работают, если у владельца бота есть Telegram Premium. Если Telegram их не примет,
@@ -46,6 +47,14 @@ DUCK = {"hi": ("👋", "5258029913021119781"), "money": ("🤑", "52604369114780
         "logo": ("🦆", "5463279992005766057"), "logo_hop": ("🐤", "5460872310649039083"), "logo_shine": ("✨", "5460810802422393483"),
         "logo_swim": ("🌊", "5463381924464602165"), "logo_static": ("🦆", "5463377221475415405")}
 premium = {"text": True, "buttons": True}     # снимается, если Telegram откажет
+
+
+def staff_rights(uid):
+    """Права в админке: владелец из ADMIN_IDS и те, кому он выдал доступ."""
+    adm = sys.modules.get("admin")
+    if adm:
+        return adm.rights(uid)
+    return ["owner", "content"] if uid in ADMINS else []
 
 
 def e(name):
@@ -208,7 +217,7 @@ def save_json(path, data):
 
 seen = set(load_json(SEEN, []))
 state = load_json(STATE, {})
-for k, v in {"subs": [], "muted": [], "reminded": "", "tickets": {}, "cards": {}}.items():
+for k, v in {"subs": [], "muted": [], "reminded": "", "tickets": {}, "cards": {}, "sup": None, "topics": {}}.items():
     state.setdefault(k, v)
 waiting_support = {}      # кто сейчас пишет вопрос в поддержку
 
@@ -398,13 +407,13 @@ def broadcast_copy(admin, targets, chat, msg, markup, title, ctl=None):
     _deliver(targets, one, admin, title, ctl)
 
 
-def admin_menu(chat):
+def admin_menu(chat, mine=("content",)):
     st = sys.modules.get("admin")
     n = len(state["subs"])
-    send(chat, f"{e('cool')} <b>Админка DuckChance</b>\n\nПользователей бота: <b>{n}</b>\n\n"
-               "Рассылка: пришлите любое сообщение (текст с форматированием, премиум-эмодзи, фото, видео, файл), бот разошлёт его копию.",
+    send(chat, f"{e('cool')} <b>Админка DuckChance</b>\n\nПользователей бота: <b>{n}</b>"
+               + ("" if "content" not in mine else "\n\nРассылка: пришлите любое сообщение (текст с форматированием, премиум-эмодзи, фото, видео, файл), бот разошлёт его копию."),
          reply_markup={"inline_keyboard": [[app_btn("Открыть админку", icon="cool", style="primary", admin="1")],
-                                           [{"text": "Статистика", "callback_data": "adm_stats"}, {"text": "Рассылка", "callback_data": "adm_bc"}]]})
+                                           [{"text": "Статистика", "callback_data": "adm_stats"}] + ([{"text": "Рассылка", "callback_data": "adm_bc"}] if "content" in mine else [])]})
 
 
 def admin_stats(chat):
@@ -489,8 +498,238 @@ def ask_support(chat, uid):
          reply_markup={"inline_keyboard": [[{"text": "Отмена", "callback_data": "support_cancel"}]]})
 
 
+# Группа поддержки с темами. Владелец добавляет бота в группу (кнопка в админке → «Команда») или пишет в ней /support.
+# У каждого игрока своя тема: его сообщения приходят туда, ответ команды в теме уходит игроку от имени бота.
+# Значок темы: ❗ ждёт ответа, 💬 ответили, ✅ закрыта. Сообщения, которые начинаются с «/», игрок не видит.
+ICONS = {"wait": ("❗", "❓"), "answer": ("💬", "🗣"), "done": ("✅", "🏁")}
+CONTENT = ("text", "photo", "video", "animation", "document", "voice", "audio", "video_note", "sticker", "location", "contact", "poll", "story")
+_icons = {}
+
+
+class TgError(Exception):
+    pass
+
+
+def sup(method, **params):
+    """Запрос к Telegram с понятным текстом ошибки."""
+    try:
+        return call(method, **params)
+    except urllib.error.HTTPError as err:
+        try:
+            text = json.loads(err.read()).get("description", "")
+        except ValueError:
+            text = ""
+        raise TgError(text or f"HTTP {err.code}") from None
+
+
+def quiet(method, **params):
+    try:
+        return sup(method, **params)
+    except Exception as err:
+        print("Поддержка,", method, err, flush=True)
+
+
+def has_content(m):
+    return any(k in m for k in CONTENT)
+
+
+def support_info():
+    """Для админки: подключена ли группа и сколько вопросов ждёт ответа."""
+    ts = list(state["topics"].values())
+    try:
+        link = f"https://t.me/{bot_name()}?startgroup=support&admin=manage_topics"
+    except Exception:
+        link = ""
+    return {"group": (state["sup"] or {}).get("title"), "open": sum(1 for t in ts if t.get("open")),
+            "wait": sum(1 for t in ts if t.get("open") and t.get("icon") == "wait"), "add": link}
+
+
+def icon_id(kind):
+    if not _icons:
+        for st in sup("getForumTopicIconStickers"):
+            _icons[st["emoji"].replace("\ufe0f", "")] = st["custom_emoji_id"]
+    return next((_icons[x] for x in ICONS[kind] if x in _icons), None)
+
+
+def set_icon(t, kind):
+    if t.get("icon") == kind:
+        return
+    try:
+        sup("editForumTopic", chat_id=state["sup"]["chat"], message_thread_id=t["t"], icon_custom_emoji_id=icon_id(kind) or "")
+    except Exception as err:
+        print("Значок темы:", err, flush=True)
+    t["icon"] = kind
+
+
+def topic_kb(uid, is_open):
+    kb = {"inline_keyboard": [[{"text": "Закрыть вопрос", "callback_data": f"sup_close:{uid}", "icon_custom_emoji_id": DUCK["ok"][1]} if is_open
+                                 else {"text": "Открыть снова", "callback_data": f"sup_open:{uid}", "icon_custom_emoji_id": DUCK["point"][1]}]]}
+    return kb if premium["text"] else strip_premium({"reply_markup": kb})["reply_markup"]
+
+
+def new_topic(u):
+    uid, chat = u["id"], state["sup"]["chat"]
+    name = " ".join(x for x in (u.get("first_name"), u.get("last_name")) if x) or "Игрок"
+    try:
+        icon = icon_id("wait")
+    except Exception:
+        icon = None
+    th = sup("createForumTopic", chat_id=chat, name=f"ID:{uid} {name}"[:128], **({"icon_custom_emoji_id": icon} if icon else {}))["message_thread_id"]
+    t = state["topics"][str(uid)] = {"t": th, "open": True, "icon": "wait", "head": True}
+    save_state()
+    row = user_row(uid) or {}
+    try:
+        gifts = len(json.loads(row.get("gifts") or "[]"))
+    except ValueError:
+        gifts = 0
+    try:
+        card = send(chat, f'{e("hi")} <b><a href="tg://user?id={uid}">{escape(name)}</a></b>' + (f" @{escape(u['username'])}" if u.get("username") else "")
+                    + f"\nID <code>{uid}</code>\n\n{e('money')} Баланс: <b>{fmt(row.get('balance') or 0)} ⭐</b>\n{e('party')} Подарков: <b>{gifts}</b>"
+                    + ("\n\n<b>Заблокирован</b>" if row.get("banned") else "")
+                    + "\n\n<blockquote>Пишите ответ прямо сюда. Сообщение с / в начале игрок не увидит</blockquote>",
+                    message_thread_id=th, reply_markup=topic_kb(uid, True))
+        t["card"] = card["message_id"]
+    except Exception as err:
+        print("Карточка темы не вышла:", err, flush=True)
+    return t
+
+
+def to_topic(m):
+    """Сообщение игрока в его тему. Тему удалили: создаём новую."""
+    u, chat = m["from"], state["sup"]["chat"]
+    t = state["topics"].get(str(u["id"])) or new_topic(u)
+    if not t.get("open"):
+        quiet("reopenForumTopic", chat_id=chat, message_thread_id=t["t"])
+        mark_open(u["id"], t, True)
+    copy = lambda th: sup("copyMessage", chat_id=chat, from_chat_id=m["chat"]["id"], message_id=m["message_id"], message_thread_id=th)
+    try:
+        copy(t["t"])
+    except TgError as err:
+        if not re.search(r"thread|topic", str(err), re.I):
+            raise
+        t = new_topic(u)
+        copy(t["t"])
+    set_icon(t, "wait")
+    t["head"] = True
+    save_state()
+
+
+def mark_open(uid, t, is_open):
+    t["open"] = is_open
+    if t.get("card"):
+        quiet("editMessageReplyMarkup", chat_id=state["sup"]["chat"], message_id=t["card"], reply_markup=topic_kb(uid, is_open))
+    save_state()
+
+
+def close_ticket(uid, t, close=True):
+    if not t.get("open"):
+        return
+    set_icon(t, "done")
+    if close:
+        quiet("closeForumTopic", chat_id=state["sup"]["chat"], message_thread_id=t["t"])
+    mark_open(uid, t, False)
+    try:
+        send(uid, f"{e('ok')} Вопрос закрыт. Появится новый, напишите: /support")
+    except Exception as err:
+        print("Игроку не дошло, что вопрос закрыт:", err, flush=True)
+
+
+def on_support_callback(q, data):
+    act, _, uid = data.partition(":")
+    t = state["topics"].get(uid)
+    here = state["sup"] and q["message"]["chat"]["id"] == state["sup"]["chat"]
+    call("answerCallbackQuery", callback_query_id=q["id"], **({} if here and t else {"text": "Вопрос не найден"}))
+    if not here or not t:
+        return
+    if act == "sup_close":
+        close_ticket(int(uid), t)
+    elif act == "sup_open" and not t.get("open"):
+        quiet("reopenForumTopic", chat_id=state["sup"]["chat"], message_thread_id=t["t"])
+        set_icon(t, "answer")
+        mark_open(int(uid), t, True)
+
+
+def bind_support(m, off=False):
+    chat, uid = m["chat"], (m.get("from") or {}).get("id")
+    say = lambda text: send(chat["id"], text, **({"message_thread_id": m["message_thread_id"]} if m.get("is_topic_message") else {}))
+    if uid not in ADMINS:
+        return say(f"{e('think')} Подключить группу может только владелец бота. Если вы владелец, выключите анонимность администратора.")
+    if off:
+        state["sup"], state["topics"] = None, {}
+        save_state()
+        return say(f"{e('ok')} Группа отключена. Вопросы снова приходят владельцу в личку.")
+    try:
+        full = sup("getChat", chat_id=chat["id"])
+        me = sup("getChatMember", chat_id=chat["id"], user_id=sup("getMe")["id"])
+    except TgError as err:
+        return say(f"{e('think')} Telegram ответил: {escape(err)}")
+    if not full.get("is_forum"):
+        return say(f"{e('think')} Включите в настройках группы «Темы» и напишите /support")
+    if me.get("status") != "administrator" or not me.get("can_manage_topics"):
+        return say(f"{e('think')} Сделайте бота администратором с правом «Управление темами» и напишите /support")
+    if (state["sup"] or {}).get("chat") != chat["id"]:
+        state["topics"] = {}              # темы из прошлой группы сюда не относятся
+    state["sup"] = {"chat": chat["id"], "title": chat.get("title") or "Поддержка"}
+    save_state()
+    say(f"{e('party')} <b>Поддержка подключена</b>\n\n{e('point')} У каждого игрока своя тема\n{e('love')} Ответ в теме сразу уходит игроку\n"
+        f"{e('ok')} Закрыть вопрос: кнопка в теме или /close\n\n<blockquote>❗ ждёт ответа  💬 ответили  ✅ закрыт</blockquote>")
+
+
+def on_group(m):
+    """Сообщения в группах: бот отвечает только в группе поддержки."""
+    chat, text = m["chat"]["id"], m.get("text") or ""
+    words = text.split()
+    cmd, _, to = (words[0].lower() if words and text.startswith("/") else "").partition("@")
+    if to and to != bot_name().lower():
+        return
+    if cmd == "/support" or (cmd == "/start" and words[1:] == ["support"]):
+        return bind_support(m, off=words[1:] == ["off"])
+    if not state["sup"] or chat != state["sup"]["chat"]:
+        return
+    if m.get("migrate_to_chat_id"):
+        state["sup"]["chat"] = m["migrate_to_chat_id"]
+        return save_state()
+    uid, t = next(((int(k), v) for k, v in state["topics"].items() if v["t"] == m.get("message_thread_id")), (None, None))
+    if not t:
+        return
+    if "forum_topic_closed" in m or cmd == "/close":
+        return close_ticket(uid, t, close=cmd == "/close")
+    if "forum_topic_reopened" in m:
+        return mark_open(uid, t, True)
+    if cmd or text.startswith("/") or not has_content(m):
+        return
+    try:
+        if t.get("head"):                 # подпись один раз на каждый вопрос, дальше обычная переписка
+            tg("sendMessage", chat_id=uid, text=f"{e('love')} <b>Ответ поддержки</b>", parse_mode="HTML")
+        sup("copyMessage", chat_id=uid, from_chat_id=chat, message_id=m["message_id"])
+    except Exception as err:
+        gone = "blocked" in str(err) or getattr(err, "code", 0) == 403
+        return send(chat, f"{e('think')} " + ("Игрок заблокировал бота, ответ не дошёл" if gone else f"Не доставлено: {escape(err)}"), message_thread_id=t["t"])
+    t["head"] = False
+    quiet("setMessageReaction", chat_id=chat, message_id=m["message_id"], reaction=[{"type": "emoji", "emoji": "👌"}])
+    if t.get("open"):
+        set_icon(t, "answer")
+    save_state()
+
+
+def ticket_open(uid):
+    return bool(state["sup"] and (state["topics"].get(str(uid)) or {}).get("open"))
+
+
 def to_support(m):
     u = m["from"]
+    if state["sup"]:
+        again = ticket_open(u["id"])
+        try:
+            to_topic(m)
+        except Exception as err:          # группу удалили или забрали права: вопрос не теряем, он уйдёт владельцу в личку
+            print("Вопрос не попал в группу поддержки:", err, flush=True)
+        else:
+            if again:
+                quiet("setMessageReaction", chat_id=m["chat"]["id"], message_id=m["message_id"], reaction=[{"type": "emoji", "emoji": "👌"}])
+            else:
+                send(m["chat"]["id"], f"{e('ok')} <b>Вопрос у поддержки</b>\n\nОтветим здесь. Можно дописать или приложить скриншот")
+            return
     head = f"Вопрос в поддержку от <b>{escape(u.get('first_name', ''))}</b>" + (f" @{u['username']}" if u.get("username") else "") + f" (id {u['id']})\n<i>Ответьте на сообщение ниже, и бот перешлёт ответ.</i>"
     ok = False
     for admin in ADMINS:
@@ -574,8 +813,8 @@ def on_command(m, cmd):
         threading.Thread(target=send_invite, args=(chat, uid, m["from"]), daemon=True).start()
     elif cmd == "support":
         ask_support(chat, uid)
-    elif cmd == "admin" and uid in ADMINS:
-        admin_menu(chat)
+    elif cmd == "admin" and staff_rights(uid):
+        admin_menu(chat, staff_rights(uid))
     elif cmd == "help":
         send(chat, HELP, reply_markup=play_button("Играть"))
     elif cmd == "stop":
@@ -595,9 +834,12 @@ def on_callback(q):
     data, chat, uid = q.get("data"), q["message"]["chat"]["id"], q["from"]["id"]
     if data and data.startswith("adm_"):
         call("answerCallbackQuery", callback_query_id=q["id"])
-        if uid in ADMINS:
+        mine = staff_rights(uid)
+        if "content" in mine or (mine and data == "adm_stats"):      # рассылка: только с правом на неё
             on_admin_callback(q, data)
         return
+    if data and data.startswith("sup_"):
+        return on_support_callback(q, data)
     call("answerCallbackQuery", callback_query_id=q["id"], **({"text": "Загружаем профиль…"} if data == "profile" else {"text": "Готовим приглашение…"} if data == "invite" else {}))
     if data == "mute":
         with lock:
@@ -667,16 +909,19 @@ def remind_round(adm, crm):
         print(f"Напоминания: отправлено {sent}, заблокировали {gone}", flush=True)
 
 
+def set_commands(uid):
+    """Тем, у кого есть доступ в админку, в меню команд добавляется /admin."""
+    if staff_rights(uid):
+        quiet("setMyCommands", commands=COMMANDS + [{"command": "admin", "description": "Админка"}], scope={"type": "chat", "chat_id": uid})
+
+
 def main():
     offset = 0
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     try:
         call("setMyCommands", commands=COMMANDS)
         for a in ADMINS:          # админам в меню команд ещё и /admin
-            try:
-                call("setMyCommands", commands=COMMANDS + [{"command": "admin", "description": "Админка"}], scope={"type": "chat", "chat_id": a})
-            except Exception:
-                pass
+            set_commands(a)
     except Exception as err:
         print("Команды не установлены:", err, flush=True)
     threading.Thread(target=remind_loop, daemon=True).start()
@@ -706,7 +951,9 @@ def main():
                     on_callback(u["callback_query"])
                 m = u.get("message") or {}
                 if m.get("chat", {}).get("type") not in (None, "private"):
-                    continue            # в группах бот молчит
+                    if m["chat"]["type"] in ("group", "supergroup"):
+                        on_group(m)     # группа поддержки; в остальных группах бот молчит
+                    continue
                 p = m.get("successful_payment")
                 text = m.get("text", "")
                 uid = (m.get("from") or {}).get("id")
@@ -722,14 +969,14 @@ def main():
                     send(m["chat"]["id"], f"{e('money')} Оплата прошла: <b>+{p['total_amount']} ⭐</b> на балансе.", reply_markup=play_button("Играть"))
                 elif uid in ADMINS and m.get("reply_to_message") and from_support(m):
                     pass
-                elif uid in ADMINS and admin_wait.get(uid) == "bc" and not text.startswith("/"):
+                elif admin_wait.get(uid) == "bc" and "content" in staff_rights(uid) and not text.startswith("/"):
                     on_admin_draft(m)
                 elif text.startswith("/start"):
                     on_start(m)
                 elif text.startswith("/"):
                     waiting_support.pop(uid, None)
                     on_command(m, text[1:].split()[0].split("@")[0].lower())
-                elif uid in waiting_support and m:
+                elif m and has_content(m) and (uid in waiting_support or ticket_open(uid)):
                     waiting_support.pop(uid, None)
                     to_support(m)
             except Exception as err:

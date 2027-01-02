@@ -20,8 +20,16 @@
   const canUse = !!API && (inTg || LOCAL);
   let me = null;   // моя карточка с сервера: юзернейм, «о себе»
 
+  // в демо свой кошелёк: в настоящий идут только чтение и общение
+  const DEMO_PLAY = /^\/api\/w\/(state|seed|sell|play\/)/, DEMO_STOP = /^\/api\/(me$|feed|grants|gift|promo|task|nft|pay|crash|arena|verify|tags|w\/)/;
   async function call(method, path, body) {
     const headers = { "Content-Type": "application/json", "X-App-Ver": "40" };
+    if (/^\/api\/demo\//.test(path)) headers["X-Demo"] = "1";
+    else if (A.DEMO && DEMO_PLAY.test(path)) headers["X-Demo"] = "1";
+    else if (A.DEMO && method === "POST" && DEMO_STOP.test(path)) {
+      if (!/^\/api\/(me$|feed|grants)/.test(path)) setTimeout(() => toast("Недоступно"), 60);
+      throw Object.assign(new Error("demo"), { status: 400 });
+    }
     if (inTg) headers.Authorization = "tma " + tg.initData;
     else headers["X-Dev-User"] = `${devId}:${encodeURIComponent("Тест " + (devId - 1000))}`;
     const r = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
@@ -1286,7 +1294,7 @@
   let lookT = null, sent = "";
   const giftIds = () => [...st().inv].sort((a, b) => byId[b.id].price - byId[a.id].price).map((x) => x.id).slice(0, 60);
   function syncMe(force) {
-    if (!canUse) return;
+    if (!canUse || A.DEMO) return;      // демо-подарки и баланс в профиль не попадают
     clearTimeout(lookT);
     lookT = setTimeout(() => {
       const body = { look: A.bannerLook(), gifts: giftIds(), balance: Math.floor(st().balance), staked: st().inv.filter((x) => x.stake).length,
@@ -1304,7 +1312,9 @@
     try { localStorage.setItem("dc_cfg", JSON.stringify({ rtp: c.rtp, modes: c.modes })); } catch {}   // шансы: со следующего запуска
     const t = $("#refTerms"); if (t) t.textContent = `${fmt(c.ref_bonus)} звёзд за друга после первой игры или пополнения`;
     $("#adminBtn").hidden = !c.admin;
-    A.isAdmin = c.admin;
+    A.isAdmin = c.admin; A.rights = c.rights || [];
+    $("#partnerBtn").hidden = !c.partner;
+    if (A.DEMO && !c.partner) return A.setDemo(false);
     lockScreen(c.banned ? "Доступ ограничен" : c.maintenance ? "Технические работы" : "", c.banned ? "Аккаунт заблокирован. Напишите в поддержку." : c.maint_text);
     A.renderTasks();
   }
@@ -1317,7 +1327,7 @@
   }
   let granting = false;
   async function claimGrants() {
-    if (!canUse || granting) return;
+    if (!canUse || granting || A.DEMO) return;
     if (!A.walletReady) await A.syncWallet();
     if (!A.walletReady) return;
     granting = true;

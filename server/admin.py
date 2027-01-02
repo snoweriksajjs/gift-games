@@ -51,6 +51,7 @@ def bind(g):
     CREATE INDEX IF NOT EXISTS grants_user ON grants (user, claimed);
     CREATE TABLE IF NOT EXISTS admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, admin INTEGER, action TEXT, data TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS payments (charge TEXT PRIMARY KEY, user INTEGER, stars INTEGER, payload TEXT, at INTEGER);
+    CREATE TABLE IF NOT EXISTS staff (user INTEGER PRIMARY KEY, rights TEXT, by INTEGER, at INTEGER);
     CREATE TABLE IF NOT EXISTS referrals (friend INTEGER PRIMARY KEY, ref INTEGER, at INTEGER, paid INTEGER);
     """)
     g["add_column"]("users", "banned", "INTEGER")
@@ -65,6 +66,46 @@ def bind(g):
 q = lambda *a: G["q"](*a)
 q1 = lambda *a: G["q1"](*a)
 run = lambda *a: G["run"](*a)
+
+
+# ---------- команда: владелец (ADMIN_IDS) может всё, остальным он выдаёт права ----------
+RIGHTS = {"players": "игроки", "money": "деньги", "content": "задания и рассылка"}
+
+
+def rights(uid):
+    """Права в админке. Пустой список: доступа нет."""
+    if uid in ADMINS:
+        return ["owner", *RIGHTS]
+    r = q1("SELECT s.rights FROM staff s JOIN users u ON u.id=s.user WHERE s.user=? AND u.banned IS NULL", uid)
+    return [x for x in json.loads(r["rights"] or "[]") if x in RIGHTS] if r else []
+
+
+def right_for(a, method):
+    """Какое право нужно для раздела. Чего здесь нет, то доступно только владельцу."""
+    if a in (["stats"], ["users"]) or (len(a) == 2 and a[0] == "user" and method == "GET"):
+        return "any"
+    if a and a[0] in ("held", "promos") or (len(a) == 3 and a[0] == "user" and a[2] in ("grant", "partner")):
+        return "money"
+    if len(a) == 3 and a[0] == "user" and a[2] in ("ban", "verify", "message"):
+        return "players"
+    if a and a[0] in ("tasks", "broadcast"):
+        return "content"
+    return "owner"
+
+
+def tell(uid, emoji, message, **button):
+    """Сообщение от бота, если он запущен. Ошибка доставки ничего не ломает."""
+    bp = sys.modules.get("bot_poller")
+    if not bp:
+        return
+
+    def go():
+        try:
+            bp.send(uid, f"{bp.e(emoji)} {message}", reply_markup={"inline_keyboard": [[bp.app_btn(**button)]]})
+            bp.set_commands(uid)
+        except Exception as e:
+            print("Сообщение команде не дошло:", uid, repr(e), flush=True)
+    threading.Thread(target=go, daemon=True).start()
 
 
 def err(code, text):
@@ -223,12 +264,9 @@ def log(admin, action, data):
 
 
 def personal_rtp(uid):
-    return None                  # шансы у всех одинаковые, личные больше не действуют
-    r = q1("SELECT rtp FROM users WHERE id=?", uid)
-    try:
-        return json.loads(r["rtp"]) if r and r.get("rtp") else None
-    except ValueError:
-        return None
+    if uid < 0:
+        return sys.modules["demo"].partner_rtp(uid)
+    return None
 
 
 def first(*vals):
@@ -256,7 +294,7 @@ def deposits_on(s=None):
 
 def public_config(uid):
     import bank
-    s = settings()
+    s, mine = settings(), rights(uid)
     base, modes = effective_rtp(s, personal_rtp(uid))
     tasks = q("SELECT id, title, kind, target, reward FROM tasks WHERE active=1 ORDER BY id")
     done = {r["task"] for r in q("SELECT task FROM task_done WHERE user=?", uid)}
@@ -268,8 +306,8 @@ def public_config(uid):
             "max_win": bank.max_win(), "big_stock": bank.big_stock(), "egg_range": bank.FREE_EGG,
             "task_rewards": {k: v[0] for k, v in bank.TASKS.items() if v[0] is not None}, "bonus_wager": bank.bonus_wager(),
             "max_bet": s["max_bet"], "transfers": s["transfers"],
-            "maintenance": s["maintenance"] and uid not in ADMINS, "maint_text": s["maint_text"], "withdraw_note": s["withdraw_note"],
-            "tasks": tasks, "admin": uid in ADMINS, "nft": sys.modules["nft"].public() if "nft" in sys.modules else None,
+            "maintenance": s["maintenance"] and not mine, "maint_text": s["maint_text"], "withdraw_note": s["withdraw_note"],
+            "tasks": tasks, "admin": bool(mine), "rights": mine, "partner": sys.modules["demo"].is_partner(uid) if "demo" in sys.modules else False, "nft": sys.modules["nft"].public() if "nft" in sys.modules else None,
             "crypto": sys.modules["crypto"].public() if "crypto" in sys.modules else None}
 
 
@@ -326,7 +364,7 @@ def user_full(uid):
     card["rtp_base"] = base
     card["wagered"] = u.get("wagered") or 0
     card["won"] = u.get("won") or 0
-    card.update({"balance": u.get("balance") or 0, "staked": u.get("staked") or 0, "banned": bool(u.get("banned")),
+    card.update({"rights": rights(uid), "partner": bool(u.get("partner")), "balance": u.get("balance") or 0, "staked": u.get("staked") or 0, "banned": bool(u.get("banned")),
                  "tg_username": u.get("username") or "",
                  "chats": (q1("SELECT COUNT(*) n FROM members WHERE user=?", uid) or {}).get("n", 0),
                  "messages": (q1("SELECT COUNT(*) n FROM messages WHERE user=?", uid) or {}).get("n", 0),
@@ -356,7 +394,7 @@ def gen_code():
 
 def guard(uid):
     """Забаненный и все во время техработ ничего не загружают (загрузка файлов идёт мимо handle)."""
-    if uid in ADMINS:
+    if rights(uid):
         return
     u = q1("SELECT banned FROM users WHERE id=?", uid)
     if u and u.get("banned"):
@@ -369,7 +407,8 @@ def guard(uid):
 def handle(method, p, uid, body, query, now):
     """Возвращает ответ, если путь наш, иначе None."""
     u = q1("SELECT banned FROM users WHERE id=?", uid)
-    is_admin = uid in ADMINS
+    my = rights(uid)
+    is_admin = bool(my)
     if not is_admin and u and u.get("banned") and not (p == ["config"] or (p == ["me"] and method == "GET")):
         raise err(403, "banned")
     if not is_admin and method == "POST" and p != ["me"] and settings().get("maintenance"):
@@ -439,9 +478,10 @@ def handle(method, p, uid, body, query, now):
 
     if not p or p[0] != "admin":
         return None
-    if uid not in ADMINS:
-        raise err(403, "admins only")
     a = p[1:]
+    need = right_for(a, method)
+    if not my or (need != "any" and need not in my):
+        raise err(403, "admins only")
 
     if a == ["stats"]:
         return stats()
@@ -512,12 +552,36 @@ def handle(method, p, uid, body, query, now):
             run("UPDATE users SET rtp=? WHERE id=?", json.dumps(mine) if mine else None, tid)
             log(uid, "rtp", {"user": tid, **mine})
             return {"ok": True, "rtp": mine or None}
+        if a[2:] == ["rights"] and method == "POST":      # выдать или забрать админку (только владелец)
+            if tid in ADMINS:
+                raise err(400, "owner")
+            if not q1("SELECT 1 x FROM users WHERE id=?", tid):
+                raise err(404, "no user")
+            want, had = [r for r in RIGHTS if r in (body.get("rights") or [])], rights(tid)
+            if want:
+                run("INSERT INTO staff (user, rights, by, at) VALUES (?, ?, ?, ?) ON CONFLICT(user) DO UPDATE SET rights=excluded.rights, by=excluded.by, at=excluded.at",
+                    tid, json.dumps(want), uid, now)
+            else:
+                run("DELETE FROM staff WHERE user=?", tid)
+            log(uid, "rights", {"user": tid, "rights": want})
+            if want and not had:
+                tell(tid, "cool", "<b>Вам открыта админка DuckChance</b>\n\nДоступ: " + ", ".join(RIGHTS[r] for r in want),
+                     text="Открыть админку", icon="cool", style="primary", admin="1")
+            return {"ok": True, "rights": want}
+        if a[2:] == ["partner"] and method == "POST":     # демо-режим для партнёра
+            on = bool(body.get("on"))
+            run("UPDATE users SET partner=? WHERE id=?", 1 if on else None, tid)
+            log(uid, "partner", {"user": tid, "on": on})
+            if on:
+                tell(tid, "party", "<b>Вы партнёр DuckChance</b>\n\nДемо-режим: Профиль → Настройки → Демо-режим. Баланс задаёте сами, метка «Демо» видна всегда",
+                     text="Открыть DuckChance", icon="fire", style="primary", open="profile")
+            return {"ok": True}
         if a[2:] == ["verify"] and method == "POST":      # выдать или снять галочку
             run("UPDATE users SET verified=? WHERE id=?", 1 if body.get("on") else None, tid)
             log(uid, "verify", {"user": tid, "on": bool(body.get("on"))})
             return {"ok": True}
         if a[2:] == ["ban"] and method == "POST":
-            if tid in ADMINS and body.get("on"):
+            if rights(tid) and body.get("on") and (tid in ADMINS or "owner" not in my):
                 raise err(400, "cannot ban admin")
             run("UPDATE users SET banned=? WHERE id=?", 1 if body.get("on") else None, tid)
             log(uid, "ban", {"user": tid, "on": bool(body.get("on"))})
@@ -532,6 +596,12 @@ def handle(method, p, uid, body, query, now):
             except Exception as e:
                 raise err(502, f"not delivered: {e}")
             return {"ok": True}
+
+    if a == ["staff"] and method == "GET":                 # команда, партнёры и группа поддержки
+        bp, dm = sys.modules.get("bot_poller"), sys.modules["demo"]
+        return {"staff": [G["user_card"](r["user"]) | {"rights": rights(r["user"])} for r in q("SELECT user FROM staff ORDER BY at DESC")],
+                "partners": [G["user_card"](r["id"]) | {"demo": dm.balance(r["id"])} for r in q("SELECT id FROM users WHERE partner=1 ORDER BY seen DESC LIMIT 200")],
+                "support": bp.support_info() if bp else None}
 
     if a == ["settings"] and method == "GET":
         return settings()

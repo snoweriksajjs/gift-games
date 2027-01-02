@@ -233,3 +233,17 @@ body { overflow-x: clip; }
 .gc-ttl b { font-family: inherit; letter-spacing: -.3px; }
 /* две кнопки рядом: чтобы не вылезали за поля */
 .cta-bar:has(#cta2:not([hidden])) .cta { min-width: 0; padding: 0 8px; font-size: 15px; }
+
+/* ---------- партнёрка ---------- */
+.partner-range { width: 100%; accent-color: var(--accent); }
+.partner-rtp-row i { color: var(--hint); font-style: normal; margin-left: 6px; }
+.demo-body { display: grid; gap: 10px; }
+.demo-packs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.demo-packs button { height: 44px; border-radius: 22px; background: var(--fill); box-shadow: var(--rim); color: var(--text); font-size: 14px; font-weight: 600; }
+.demo-packs button:active { transform: scale(.96); }
+.demo-field { display: flex; align-items: center; }
+.demo-field input { flex: 1; min-width: 0; }
+/* команда */
+.adm-sup { display: grid; gap: 12px; padding: 14px; }
+.adm-sup p { font-size: 14px; line-height: 1.4; color: var(--hint); }
+.adm-sup p b { color: var(--text); }

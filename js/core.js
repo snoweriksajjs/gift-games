@@ -105,7 +105,10 @@
   // у каждого аккаунта Telegram своё сохранение (раньше один ключ на всех, и аккаунты на одном устройстве смешивались)
   const OLD_KEY = "giftup_v2";
   const devAs = !inTg && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? new URLSearchParams(location.search).get("as") : null;
-  const STORE_KEY = user ? `giftup_v2_${user.id}` : devAs ? `giftup_v2_dev${devAs}` : OLD_KEY;
+  // демо-режим партнёра: до закрытия приложения, со своим сохранением (кошелёк на сервере тоже отдельный, server/demo.py)
+  const DEMO = (() => { try { return sessionStorage.getItem("dc_demo") === "1"; } catch { return false; } })();
+  if (DEMO) document.documentElement.classList.add("demo");
+  const STORE_KEY = (user ? `giftup_v2_${user.id}` : devAs ? `giftup_v2_dev${devAs}` : OLD_KEY) + (DEMO ? "_demo" : "");
   const freshState = () => ({ balance: 0, inv: [], history: [], uidSeq: 1, haptics: true, fast: false,
     fair: { ...Fair.newSeed(), clientSeed: randHex(8), nonce: 0 } });
   // битое или неполное сохранение чиним по полям, а не падаем (иначе вечная заставка)
@@ -488,6 +491,7 @@
   let sheetEl = null;
   function openSheet(sheet) {
     if (App.busy) return;
+    if (DEMO && sheet.id === "depositSheet") sheet = $("#partnerSheet");
     closeSheet(true);
     sheetEl = sheet;
     scrim.hidden = false; sheet.hidden = false;
@@ -962,7 +966,60 @@
     $("#wdWager").hidden = !left;
     if (left) $("#wdWager").innerHTML = `До вывода осталось отыграть ${STAR} <b>${fmt(left)}</b> из ${fmt(w.need)}<i style="width:${Math.min(100, (w.done / w.need) * 100)}%"></i>`;
   }
+  // ---------- демо-режим: баланс партнёр ставит сам, вывод только показываем ----------
+  function setDemo(on) {
+    try { on ? sessionStorage.setItem("dc_demo", "1") : sessionStorage.removeItem("dc_demo"); } catch {}
+    location.reload();
+  }
+  function paintDemoWithdraw() {
+    const acc = "@" + ((App.live && App.live.nft_account) || "waynedeveloper");
+    const list = [...state.inv].filter((it) => byId[it.id]).sort((a, b) => (b.uid === wdFocus) - (a.uid === wdFocus) || byId[b.id].price - byId[a.id].price);
+    $("#wdWager").hidden = $("#wdBtn").hidden = true;
+    let html = `<ol class="wd-steps"><li><span>Напишите <b>${esc(acc)}</b> любое сообщение. Без переписки Telegram не даст передать подарок</span></li><li><span>Нажмите «Вывести». Подарок придёт в Telegram</span></li></ol>
+      <button class="cta inline ghost" data-wd-chat>Написать ${esc(acc)}</button>`;
+    html += list.length
+      ? `<div class="wd-list">${list.map((it) => `<div class="wd-item">${tile(byId[it.id], "sm")}<button class="mini-btn" data-wd-demo="${it.uid}">Вывести</button><span class="wd-fee">без комиссии</span></div>`).join("")}</div>`
+      : `<p class="wd-empty">Нет подарков для вывода</p>`;
+    $("#wdBox").innerHTML = html;
+  }
+  if (DEMO) {
+    $("#wdBox").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-wd-demo]"); if (!b || b.disabled) return;
+      const uid = Number(b.dataset.wdDemo), it = state.inv.find((x) => x.uid === uid); if (!it) return;
+      b.disabled = true; b.textContent = "Отправляем…";
+      try { const r = await App.api("POST", "/api/demo/withdraw", { uid }); await wait(900); applyServer(r.state); hap.win(); toast(`${r.title || byId[it.id].gift} отправлен`); paintDemoWithdraw(); }
+      catch (er) { b.disabled = false; b.textContent = "Вывести"; toast(moneyErr(er)); }
+    });
+  }
+  // партнёрка: настройки баланса и шансов
+  const partnerSheet = $("#partnerSheet"), partnerRtp = $("#partnerRtp"), partnerRtpVal = $("#partnerRtpVal");
+  const partnerDemoSw = $("#partnerDemoSw"), partnerBalBox = $("#partnerBalanceBox");
+  if (partnerSheet) {
+    partnerDemoSw.checked = DEMO;
+    partnerBalBox.hidden = !DEMO;
+    partnerDemoSw.addEventListener("change", () => setDemo(partnerDemoSw.checked));
+    partnerSheet.addEventListener("sheet:open", async () => {
+      if (DEMO) $("#demoStars").value = state.balance || "";
+      try {
+        const c = await App.api("GET", "/api/demo/config");
+        partnerRtp.value = c.rtp; partnerRtpVal.textContent = c.rtp + "%";
+      } catch {}
+    });
+    partnerRtp.addEventListener("input", () => { partnerRtpVal.textContent = partnerRtp.value + "%"; });
+    $("#demoPacks").addEventListener("click", (e) => { const b = e.target.closest("[data-n]"); if (b) { $("#demoStars").value = b.dataset.n; hap.select(); } });
+    $("#demoSet").addEventListener("click", async () => {
+      const n = Math.floor(Number($("#demoStars").value));
+      if (!(n >= 0 && n <= 1e6)) return toast("От 0 до 1 000 000 звёзд");
+      try { applyServer(await App.api("POST", "/api/demo/topup", { stars: n })); hap.coin(); toast("Баланс установлен"); } catch (er) { toast(moneyErr(er)); }
+    });
+    $("#partnerSave").addEventListener("click", async () => {
+      try { await App.api("POST", "/api/demo/rtp", { rtp: Number(partnerRtp.value) }); hap.coin(); toast("Шансы сохранены"); } catch (er) { toast(moneyErr(er)); }
+    });
+  }
+  $("#partnerBtn").addEventListener("click", () => openSheet(partnerSheet));
+
   async function openWithdraw(focus) {
+    if (DEMO) { wdFocus = focus == null ? null : focus; paintDemoWithdraw(); return openSheet($("#withdrawSheet")); }
     wdFocus = focus == null ? null : focus;
     wagerNote();
     const c = nftCfg();
@@ -1543,7 +1600,7 @@
   }
 
   const App = window.App = {
-    HOUSE, rtp, CFG, rangeMult,
+    HOUSE, rtp, CFG, rangeMult, DEMO, setDemo,
     applyPrices(p) {                     // новые цены с сервера: пересортировать и перерисовать
       if (JSON.stringify(p || null) === shownFloors) return;
       setPrices(p);

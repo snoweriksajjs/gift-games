@@ -485,7 +485,7 @@ def api(method, path, uid, body, query):
         pending = q1("SELECT COUNT(*) n FROM transfers WHERE to_user=? AND claimed IS NULL", uid)["n"]
         grants = q1("SELECT COUNT(*) n FROM grants WHERE user=? AND claimed IS NULL AND hold IS NULL", uid)["n"]
         profiles.tg_music_soon(uid)      # песни из профиля Telegram подтянем в фоне
-        return {"me": user_card(uid, True), "pending": pending, "grants": grants, "admin": uid in admin.ADMINS}
+        return {"me": user_card(uid, True), "pending": pending, "grants": grants, "admin": bool(admin.rights(uid))}
 
     if p == ["handle"] and method == "GET":
         h = clean(query.get("h", [""])[0], 24).lstrip("@")
@@ -929,6 +929,8 @@ import games                     # онлайн-игры: server/games.py
 games.bind(globals())
 import nft                       # NFT через аккаунт подарков (Telethon): server/nft.py
 nft.bind(globals())
+import demo                      # демо-режим партнёров: server/demo.py
+demo.bind(globals())
 import crypto                    # пополнение криптой через CryptoBot и xRocket: server/crypto.py
 crypto.bind(globals())
 
@@ -945,7 +947,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin in ORIGINS or (DEV and origin.startswith("http://127.0.0.1")):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Dev-User, X-App-Ver")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Dev-User, X-App-Ver, X-Demo")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Max-Age", "86400")
 
@@ -1040,7 +1042,10 @@ class Handler(BaseHTTPRequestHandler):
                 # деньги ведёт сервер с версии 40: старое приложение из кэша не должно трогать баланс по-старому
                 if MONEY.match(url.path) and int(self.headers.get("X-App-Ver") or 0) < 40:
                     raise HttpError(426, "update app")
-            self.reply(200, api(method, url.path, uid, body, urllib.parse.parse_qs(url.query)))
+            query = urllib.parse.parse_qs(url.query)
+            if self.headers.get("X-Demo") == "1":       # демо-кошелёк партнёра: настоящие маршруты недоступны
+                return self.reply(200, demo.handle(method, url.path.strip("/").split("/")[1:], uid, body, query, int(time.time())))
+            self.reply(200, api(method, url.path, uid, body, query))
         except HttpError as e:
             self.reply(e.code, {"error": e.text})
         except (ValueError, KeyError, TypeError):

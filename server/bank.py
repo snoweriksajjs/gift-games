@@ -296,7 +296,7 @@ def take_stake(uid, body, gifts_only=False, count=True):
 def pay(uid, value, reason, free=False):
     """Выигрыш: самый дорогой подарок по сумме и остаток звёздами."""
     value = int(math.floor(value))
-    nft = sys.modules.get("nft")
+    nft = sys.modules.get("nft") if uid > 0 else None       # демо-кошелёк (номер меньше нуля) склад не трогает
     hit = nft.prize_from_stock(uid, value) if nft else None    # настоящий подарок из запаса: его можно вывести в Telegram
     if hit:
         g, guid = hit
@@ -414,7 +414,7 @@ def play_classic(uid, body):
             return out
     if win:
         out["uid"] = add_gift(uid, t["id"], "апгрейд")
-        if sys.modules.get("nft"):
+        if uid > 0 and sys.modules.get("nft"):
             sys.modules["nft"].reserve(out["uid"], t["id"])
         bump(uid, wins=1, won=t["price"], **({"lowWins": 1} if ch < 0.25 else {}))
     return out
@@ -628,6 +628,8 @@ def handle(method, p, uid, body, query, now):
             out = fn(uid, body)
             out["state"] = state(uid)
             G["db"].execute("UPDATE users SET balance=? WHERE id=?", (out["state"]["balance"], uid))
+        if uid < 0:          # демо: без ленты, статистики и рефералки
+            return out
         if a[0] == "play":
             note_win(uid, a[1], out)
         if a[0] == "play" and not out.get("free"):
