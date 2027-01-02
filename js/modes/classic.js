@@ -12,9 +12,9 @@
   // дальше каждый оборот с шансом 40% удваивает ещё раз, промах — забираете последний. Ожидаемая стоимость страйка
   // вычитается из обычного шанса, поэтому отдача апгрейда та же.
   const STRIKE = { show: 0.1, p: 0.4, max: 8, wMin: 0.03, wMax: 0.08, minChance: 0.08 };
-  // потолок выигрыша за раунд из админки: дороже него только то, что лежит на складе
+  // потолок выигрыша за раунд из админки считается без ставки (как в server/bank.py): дороже него только то, что лежит на складе
   const topWin = () => (A.live && A.live.max_win) || Infinity;
-  const allowed = (g) => g.price <= topWin() || ((A.live && A.live.big_stock) || []).includes(g.ci);
+  const allowed = (g) => g.price - A.stakeValue() <= topWin() || ((A.live && A.live.big_stock) || []).includes(g.ci);
   const maxPrice = () => Math.min(topWin(), A.Cat ? A.Cat.maxPrice() : 0);
   const strikeKmax = (price) => { let k = 0; while (k < STRIKE.max && price * 2 ** (k + 1) <= maxPrice()) k++; return k; };
   const strikeMult = (kmax) => {
@@ -41,6 +41,9 @@
     if (!target || v <= 0) return 0;
     return chanceFor(v, A.byId[target].price);
   };
+
+  // есть ли для ставки хоть одна цель: дороже её, в пределах потолка и с шансом от 1%
+  const hasTarget = (v) => !A.Cat || A.Cat.sorted().some((g) => g.price > v && allowed(g) && baseChance(v, g.price) >= MIN_CHANCE);
 
   let shopLimit = 120;
   function renderShop() {
@@ -69,7 +72,7 @@
     shopGrid.innerHTML = total
       ? shown.map((s) => A.tile(s, target === s.id ? "sel" : "", `data-id="${s.id}"`, opt(s))).join("")
         + (total > shown.length ? `<button class="shop-more" data-more>Показать ещё · всего ${A.fmt(total)}</button>` : "")
-      : `<div class="empty">${v > 0 ? "Нет подарков с таким множителем" : "Ничего не нашлось"}</div>`;
+      : `<div class="empty">${v > 0 && !hasTarget(v) ? "Для этой ставки нет цели" : v > 0 && !q ? "Нет подарков с таким множителем" : "Ничего не нашлось"}</div>`;
   }
 
   function render(keepResult) {
@@ -87,9 +90,9 @@
       dial.setZone(ch); dial.setChance(ch); dial.setGift(t || null); dial.mark(null);
       dial.setText(null, t ? "шанс" : "Выберите цель");
     }
-    const ok = t && v > 0 && t.price > v && baseChance(v, t.price) >= MIN_CHANCE;
+    const ok = t && v > 0 && t.price > v && allowed(t) && baseChance(v, t.price) >= MIN_CHANCE;
     A.setCta({
-      html: spinning ? "Крутится" : ok ? `Апгрейд за ${STAR}${fmt(v)}` : !v ? "Выберите ставку" : !t ? "Выберите подарок-цель" : t.price <= v ? "Выберите цель дороже ставки" : "Шанс меньше 1%, выберите цель дешевле",
+      html: spinning ? "Крутится" : ok ? `Апгрейд за ${STAR}${fmt(v)}` : !v ? "Выберите ставку" : !hasTarget(v) ? "Для этой ставки нет цели" : !t ? "Выберите подарок-цель" : t.price <= v ? "Выберите цель дороже ставки" : !allowed(t) ? "Выберите цель дешевле" : "Шанс меньше 1%, выберите цель дешевле",
       disabled: !ok || spinning, fn: act,
     });
   }
@@ -234,7 +237,7 @@
     enter() { render(); },
     onStake() {
       if (spinning) return;
-      if (target && A.byId[target].price <= A.stakeValue()) target = null;
+      if (target && (A.byId[target].price <= A.stakeValue() || !allowed(A.byId[target]))) target = null;
       if (A.stakeValue() > 0) gotId = null;
       activePreset = null;
       render(); renderShop();

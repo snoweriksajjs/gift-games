@@ -524,7 +524,7 @@
         <label class="adm-lab">Бонус за приглашённого друга, звёзд</label><input id="asRef" type="number" inputmode="numeric" value="${s.ref_bonus}">
         <label class="adm-lab">Отыгрыш бесплатных звёзд, ×</label><input id="asWager" type="number" inputmode="decimal" value="${s.bonus_wager ?? 7}">
         <label class="adm-lab">Вывод открыт после пополнения на, звёзд (0: всем)</label><input id="asMinDep" type="number" inputmode="numeric" value="${s.withdraw_min_dep ?? 100}">
-        <label class="adm-lab">Потолок выигрыша за раунд, звёзд. Ставьте около 5% банка (0: без потолка)</label><input id="asMaxWin" type="number" inputmode="numeric" value="${s.max_win ?? 10000}">
+        <label class="adm-lab">Потолок выигрыша за раунд, звёзд. В апгрейде считается без ставки. Ставьте около 5% банка (0: без потолка)</label><input id="asMaxWin" type="number" inputmode="numeric" value="${s.max_win ?? 10000}">
         <label class="adm-lab">Максимальная ставка в Краше и на Арене, звёзд</label><input id="asMaxBet" type="number" inputmode="numeric" value="${s.max_bet || 10000}">
         <label class="adm-lab">Онлайн-выигрыш больше этой суммы ждёт вашей проверки, звёзд</label><input id="asHold" type="number" inputmode="numeric" value="${s.hold_over || 5000}">
         <label class="adm-lab">Сколько подарков игрок может передать за сутки</label><input id="asTrDay" type="number" inputmode="numeric" value="${s.transfers_day ?? 10}">

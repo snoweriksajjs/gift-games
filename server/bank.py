@@ -381,7 +381,8 @@ def play_classic(uid, body):
     value = take_stake(uid, body)
     if t["price"] <= value:
         raise err(400, "target too cheap")
-    if max_win() and t["price"] > max_win() and catalog.col(t["id"]) not in big_stock():
+    # казино рискует только разницей: ставка остаётся у него, поэтому потолок считается без неё (так же в js/modes/classic.js)
+    if max_win() and t["price"] - value > max_win() and catalog.col(t["id"]) not in big_stock():
         raise err(400, "target too high")
     base = min(MAX_CHANCE, value / t["price"] * rtp(uid, "classic"))
     if base < MIN_CHANCE:
